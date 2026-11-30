@@ -61,10 +61,10 @@
                  (x2 (car (cddr s)))
                  (y2 (cadr (cddr s))))
             (loop (cdr rest)
-             (if (< x1 minx) x1 minx)
-             (if (< y1 miny) y1 miny)
-             (if (> x2 maxx) x2 maxx)
-             (if (> y2 maxy) y2 maxy))))))))
+             (min minx x1 x2)
+             (min miny y1 y2)
+             (max maxx x1 x2)
+             (max maxy y1 y2))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Rasterization: Bresenham line on an integer dot grid
@@ -127,9 +127,23 @@
   (list (list 0 0 1) (list 0 1 2) (list 0 2 4) (list 1 0 8)
    (list 1 1 16) (list 1 2 32) (list 0 3 64) (list 1 3 128)))
 
+;; The TUI asks for the same picture on every keystroke; canvases are
+;; immutable values, so one entry keyed by `eq?' is enough.
+(define *canvas-braille-cache* nil)
+
 (defun canvas->braille-lines (c cols rows)
   "Render canvas C as a list of ROWS strings, each of COLS Braille
    characters (2x4 dots per cell, so COLS*2 x ROWS*4 dots of resolution)."
+  (let ((memo *canvas-braille-cache*))
+    (if
+      (and memo (eq? (car memo) c) (= (cadr memo) cols) (= (caddr memo) rows))
+      (cadddr memo)
+      (let ((lines (canvas-braille-lines c cols rows)))
+        (set! *canvas-braille-cache* (list c cols rows lines))
+        lines))))
+
+(defun canvas-braille-lines (c cols rows)
+  "Render C as Braille lines. Internal: see `canvas->braille-lines'."
   (let* ((grid (canvas-rasterize c (* cols 2) (* rows 4)))
          (lines nil))
     (do ((r 0 (+ r 1))) ((>= r rows) (reverse lines))

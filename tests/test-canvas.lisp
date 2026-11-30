@@ -29,6 +29,11 @@
 ;; Bounds
 (let* ((c (canvas-add-segment (canvas-make 200 200) -10 -20 30 40 nil)))
   (assert-equal '(-10 -20 30 40) (canvas-bounds c) "bounds of one segment"))
+(let* ((c (canvas-make 200 200))
+       (c (canvas-add-segment c 0 0 10 10 nil))
+       (c (canvas-add-segment c 20 20 -30 -40 nil)))
+  (assert-equal '(-30 -40 20 20) (canvas-bounds c)
+   "bounds cover both endpoints of every segment"))
 
 (assert-equal nil (canvas-bounds (canvas-make 10 10)) "bounds of empty canvas")
 
@@ -60,6 +65,14 @@
 ;; Braille output: empty canvas is all blank braille (U+2800)
 (let ((lines (canvas->braille-lines (canvas-make 10 10) 4 2)))
   (assert-equal '("⠀⠀⠀⠀" "⠀⠀⠀⠀") lines "empty canvas is blank braille"))
+
+;; The Braille memo returns the same list for the same immutable canvas/size
+(let* ((c (canvas-add-segment (canvas-make 100 100) 0 -50 0 50 nil))
+       (a (canvas->braille-lines c 10 5))
+       (b (canvas->braille-lines c 10 5)))
+  (assert-equal #t (eq? a b) "braille output is memoized")
+  (assert-equal #t (not (eq? a (canvas->braille-lines c 10 4)))
+   "a different size re-encodes braille"))
 
 (format #t "~%Passed: ~a, Failed: ~a~%" passed failed)
 
