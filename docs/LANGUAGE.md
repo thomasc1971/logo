@@ -84,8 +84,13 @@ slut
 ### Expressions
 
 Mikro expressions are integer-only and infix. The manual forbids spaces
-inside an expression; this implementation accepts them too, which is a
-deliberate relaxation.
+inside an expression; this implementation accepts spaces around binary
+operators too, which is a deliberate relaxation. Argument boundaries
+still follow the manual's adjacency rule: a blank before a sign that is
+glued to its operand ends the expression (manual §4.1), so
+`sætxy -100 -100` and the manual's `sætxy -antal*side*3/4 -140` are two
+arguments, `frem 10-2` and `frem 10 - 2` are `8`, and `frem 10 -2` is
+two expressions (an error for the one-argument `frem`).
 
 | Operators                  | Precedence                             |
 | -------------------------- | -------------------------------------- |
@@ -103,30 +108,30 @@ variable reads as `0` (manual §4.1).
 
 ### Statements and commands
 
-| Mikro                          | English core            | Notes                                 |
-| ------------------------------ | ----------------------- | ------------------------------------- |
-| `frem` / `fr`                  | `FD`                    |                                       |
-| `tilbage` / `tb`               | `BK`                    |                                       |
-| `venstre` / `ve`               | `LT`                    |                                       |
-| `højre` / `hø`                 | `RT`                    |                                       |
-| `tegn`                         | `PD`                    |                                       |
-| `slet`                         | `PU`                    | pen-up; erase mode is not implemented |
-| `løft`                         | `PU`                    |                                       |
-| `start`                        | clear + home + pen down |                                       |
-| `viskud`                       | `CS`                    | keeps position                        |
-| `hjem`                         | `HOME`                  |                                       |
-| `sætxy`                        | move to x, y            |                                       |
-| `sætx` / `sæty`                | `SETX` / `SETY`         |                                       |
-| `drejtil`                      | `SETH`                  |                                       |
-| `hvor x y h`                   | assigns x, y, heading   |                                       |
-| `pil`                          | toggle turtle arrow     | persistent; manual §5.4               |
-| `pilind` / `pilud`             | show/hide turtle arrow  | one-shot; erased by motion            |
-| `skriv expr`                   | `PRINT`                 | writes to the top message line        |
-| `sætning text`                 | `PRINT` text            | writes to the top message line        |
-| `x := expr`, `x = expr`        | assignment              |                                       |
-| `stop`                         | `STOP`                  |                                       |
-| `hvis` / `ellers` / `sluthvis` | `IF` / `IFELSE`         |                                       |
-| `gentag` / `hertil`            | `REPEAT`                |                                       |
+| Mikro                          | English core               | Notes                                 |
+| ------------------------------ | -------------------------- | ------------------------------------- |
+| `frem` / `fr`                  | `FD`                       |                                       |
+| `tilbage` / `tb`               | `BK`                       |                                       |
+| `venstre` / `ve`               | `LT`                       |                                       |
+| `højre` / `hø`                 | `RT`                       |                                       |
+| `tegn`                         | `PD`                       |                                       |
+| `slet`                         | `PU`                       | pen-up; erase mode is not implemented |
+| `løft`                         | `PU`                       |                                       |
+| `start`                        | home, then clear; pen down | manual §4.2.4                         |
+| `viskud`                       | `CS`                       | keeps position                        |
+| `hjem`                         | `HOME`                     |                                       |
+| `sætxy`                        | move to x, y               |                                       |
+| `sætx` / `sæty`                | `SETX` / `SETY`            |                                       |
+| `drejtil`                      | `SETH`                     |                                       |
+| `hvor x y h`                   | assigns x, y, heading      |                                       |
+| `pil`                          | toggle turtle arrow        | persistent; manual §5.4               |
+| `pilind` / `pilud`             | show/hide turtle arrow     | one-shot; erased by motion            |
+| `skriv expr`                   | `PRINT`                    | writes to the top message line        |
+| `sætning text`                 | `PRINT` text               | writes to the top message line        |
+| `x := expr`, `x = expr`        | assignment                 |                                       |
+| `stop`                         | `STOP`                     |                                       |
+| `hvis` / `ellers` / `sluthvis` | `IF` / `IFELSE`            |                                       |
+| `gentag` / `hertil`            | `REPEAT`                   |                                       |
 
 The turtle marker is the manual's little open arrowhead (fig. 5 and
 fig. 18): two short strokes from the turtle's position, pointing along

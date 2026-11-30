@@ -71,6 +71,30 @@
  (logo-mikro-parse "frem 2*(3+4)" 'command-line)
  "parentheses and precedence")
 (assert-equal
+ '((:word "SÆTXY") (:sign "-") (:num 40) (:sign "-") (:num 40))
+ (logo-mikro-tokenize "sætxy -40 -40")
+ "a blank-led glued sign is a sign token (manual §4.1)")
+(assert-equal
+ '((cmd "MIKRO-SETXY" (:call "MIKRO-NEG" (40)) (:call "MIKRO-NEG" (40))))
+ (logo-mikro-parse "sætxy -40 -40" 'command-line)
+ "both SÆTXY arguments may be negative")
+
+(define startop-args
+  (car (logo-mikro-parse "sætxy -antal*side*3/4 -140" 'command-line)))
+
+(assert-equal 4 (length startop-args)
+ "the manual's B.4 SÆTXY line parses as two arguments")
+(assert-equal '(:call "MIKRO-NEG" (140)) (cadddr startop-args)
+ "the second B.4 argument keeps its leading sign")
+(assert-equal
+ '((cmd "FD" (:call "DIFFERENCE" (10 2))))
+ (logo-mikro-parse "frem 10 - 2" 'command-line)
+ "spaced binary minus still parses (deliberate relaxation)")
+
+(assert-true (error? (logo-mikro-parse "frem 10 -2" 'command-line))
+ "a blank-led glued sign ends the expression instead of subtracting")
+
+(assert-equal
  '((make (:word "X") (:call "SUM" ((:list ((:mikro-var "X") 1))))))
  (logo-mikro-parse "x:=x+1" 'command-line)
  "assignment with :=")
@@ -180,6 +204,31 @@ spiral 2 90
 
 (assert-equal '("0" "10" "0") (turtle-output (logo-interp-turtle hvor-state))
  "HVOR assigns x, y and heading")
+
+(define setxy-negative (run-mikro-line "sætxy -40 -40\n"))
+
+(assert-equal '(-40 -40)
+ (list (turtle-x (logo-interp-turtle setxy-negative))
+  (turtle-y (logo-interp-turtle setxy-negative)))
+ "SÆTXY moves to two negative coordinates")
+
+;; START homes the turtle; homing from the origin is not a line, so it
+;; must not leave a dot at the centre of the canvas.
+(define start-alone (run-mikro "start\n"))
+
+(assert-equal 0
+ (length (canvas-segments (turtle-canvas (logo-interp-turtle start-alone))))
+ "START at the origin draws no stray dot")
+
+;; Manual §4.2.4: START is HJEM followed by VISKUD, not the other way
+;; round, so the move home is cleared and leaves no line.
+(define started-away (logo-interp-turtle (run-mikro "sætxy 50 0\nstart\n")))
+
+(assert-equal 0 (length (canvas-segments (turtle-canvas started-away)))
+ "START clears the move home")
+(assert-equal '(0.0 0.0)
+ (list (turtle-x started-away) (turtle-y started-away))
+ "START homes the turtle")
 
 ;; Turtle marker sentences (manual §4.2.4). PIL itself is a command
 ;; (manual §5.4): it parses on the command line and the TUI handles it.

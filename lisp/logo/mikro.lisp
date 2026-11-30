@@ -54,6 +54,30 @@
 ;; ---------------------------------------------------------------------------
 ;; Tokenizer
 ;; ---------------------------------------------------------------------------
+(defun logo-mikro-blank-char? (c)
+  "True if C is a horizontal blank in Mikro-Logo source."
+  (or (char=? c #\space) (char=? c #\tab) (char=? c #\return)))
+
+(defun logo-mikro-sign-at? (source i)
+  "True if SOURCE[I] is a + or - that begins a signed term.
+   The manual forbids blanks inside an expression (manual §4.1), so a
+   blank before a sign and no blank after it ends the expression:
+   `sætxy -100 -100` is two arguments, while `frem 10 - 2` is one
+   expression (the implementation accepts spaced binary operators as a
+   deliberate relaxation) and `frem 10 -2` is two expressions."
+  (let* ((c (string-ref source i))
+         (len (length source)))
+    (and (or (char=? c #\+) (char=? c #\-))
+         (or (= i 0)
+             (let* ((before (string-ref source (- i 1))))
+               (or (logo-mikro-blank-char? before) (char=? before #\newline)
+                   (char=? before #\;))))
+         (< (+ i 1) len)
+         (let* ((after (string-ref source (+ i 1))))
+           (not
+            (or (logo-mikro-blank-char? after) (char=? after #\newline)
+                (char=? after #\;)))))))
+
 (defun logo-mikro-tokenize (source)
   "Tokenize Mikro-Logo SOURCE, preserving line boundaries."
   (let* ((len (length source)))
@@ -97,7 +121,11 @@
                (loop (+ i 1) (cons (list ':op ">") tokens))))
             ((or (char=? c #\+) (char=? c #\-) (char=? c #\*) (char=? c #\/)
                  (char=? c #\^) (char=? c #\=))
-             (loop (+ i 1) (cons (list ':op (char->string c)) tokens)))
+             (loop (+ i 1)
+              (cons
+               (list (if (logo-mikro-sign-at? source i) ':sign ':op)
+                (char->string c))
+               tokens)))
             ((char-numeric? c)
              (let scan ((j i))
                (if (or (>= j len) (not (char-numeric? (string-ref source j))))
@@ -136,6 +164,10 @@
 (defun logo-mikro-op? (tok op)
   (and (eq? (car tok) ':op) (equal? (cadr tok) op)))
 
+(defun logo-mikro-sign? (tok op)
+  "True if TOK is OP as a unary sign (blank-led and glued to its operand)."
+  (and (or (eq? (car tok) ':op) (eq? (car tok) ':sign)) (equal? (cadr tok) op)))
+
 (defun logo-mikro-stop-word? (tok words)
   (and (logo-mikro-word-token? tok) (member (cadr tok) words)))
 
@@ -166,14 +198,14 @@
            (error "Kun een sætning pr. linie")))
         (#t
          (error
-          (format nil "Mere end eet udtryk: ~a"
-           (if (eq? (car tok) ':word) (cadr tok) tok))))))))
+          (format nil "Mere end eet udtryk: ~a" (logo-mikro-token-text tok))))))))
 
 (defun logo-mikro-token-text (tok)
   (cond
     ((eq? (car tok) ':word) (cadr tok))
     ((eq? (car tok) ':num) (format nil "~a" (cadr tok)))
     ((eq? (car tok) ':op) (cadr tok))
+    ((eq? (car tok) ':sign) (cadr tok))
     (#t (format nil "~a" tok))))
 
 ;; ---------------------------------------------------------------------------
@@ -251,9 +283,9 @@
                     (eq? (car (vector-ref vec (cdr inner))) ':rparen))
                (cons (car inner) (+ (cdr inner) 1))
                (error "Højre-parentes mangler")))))
-        ((logo-mikro-op? tok "+")
+        ((logo-mikro-sign? tok "+")
          (logo-mikro-parse-primary vec (+ i 1) end))
-        ((logo-mikro-op? tok "-")
+        ((logo-mikro-sign? tok "-")
          (let* ((inner (logo-mikro-parse-primary vec (+ i 1) end)))
            (if (error? inner)
              inner

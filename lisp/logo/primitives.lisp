@@ -197,6 +197,6 @@
  (lambda (t args) (if (>= (car args) (cadr args)) 1 0)))
 
 (logo-define-primitive "MIKRO-START" 0
- (lambda (t args) (turtle-with (turtle-home (turtle-clear t)) 'pen-down #t)))
+ (lambda (t args) (turtle-with (turtle-clear (turtle-home t)) 'pen-down #t)))
 (logo-define-primitive "MIKRO-SETXY" 2
  (lambda (t args) (turtle-move-to t (car args) (cadr args))))

@@ -41,7 +41,8 @@ syntax into the shared AST; the English dialect is unchanged.
   both Braille and sixel; English `ST`/`HT` share the glyph.
 - **Done:** Mikro expression grammar (infix `+ - * / ^`, comparisons,
   parentheses, `tlf`), numeric truth (`0` false), default-zero
-  variables.
+  variables, and blank-led signs at argument boundaries
+  (`sætxy -100 -100`, manual §4.1).
 - **Done:** command-line semantics for one line executed whole on
   Return, `;` between statements, ESC cancel, and rejection of
   procedure definitions at the prompt.
