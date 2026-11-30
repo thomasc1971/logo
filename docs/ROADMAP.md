@@ -29,12 +29,16 @@ syntax into the shared AST; the English dialect is unchanged.
 
 - **Done:** dialect selection with `--mikro` / `--dialect mikro`; one
   shared parser/interpreter/canvas core.
-- **Done:** Mikro vocabulary from appendix F.1: `FREM`/`FR`,
+- **Done:** Mikro vocabulary from appendix F.1/F.2: `FREM`/`FR`,
   `TILBAGE`/`TB`, `VENSTRE`/`VE`, `HØJRE`/`HØ`, `TEGN`, `LØFT`,
   `START`, `VISKUD`, `HJEM`, `SÆTXY`, `SÆTX`, `SÆTY`, `DREJTIL`,
-  `HVOR`, `PILIND`, `PILUD`, `SKRIV`, `SÆTNING`,
+  `HVOR`, `PIL`, `PILIND`, `PILUD`, `SKRIV`, `SÆTNING`,
   `HVIS`/`ELLERS`/`SLUTHVIS`, `GENTAG`/`HERTIL`, `BEGYND`/`SLUT`,
   `STOP`.
+- **Done:** the turtle marker: `PIL` toggles the manual's little open
+  arrowhead persistently, and `PILIND`/`PILUD` control a one-shot arrow
+  that motion erases (manual §4.2.4, §5.4). Rendered over the canvas in
+  both Braille and sixel; English `ST`/`HT` share the glyph.
 - **Done:** Mikro expression grammar (infix `+ - * / ^`, comparisons,
   parentheses, `tlf`), numeric truth (`0` false), default-zero
   variables.
@@ -95,7 +99,6 @@ syntax into the shared AST; the English dialect is unchanged.
 - Input sentences (`HENTTAL`, `HENTTAST`, `LÆSTAST`) and `UDPORT`
   implemented where a terminal/port analogue exists; document any
   deliberate stub for hardware the modern terminal lacks.
-- Turtle markers `PILIND`/`PILUD` and the live `PIL` command.
 - Piccoline presentation options: green-phosphor palette and optional
   scanlines in the TUI.
 
@@ -135,7 +138,10 @@ Acceptance criteria for "complete":
   (`logo-graphics-pixel-size`, UPSTREAM.md #4)~~ — done: the TUI sizes
   sixel from cell size and the drawing area; the headless backend uses
   the terminal pixel size when reported, else 480x360.
-- Turtle glyph rendering (the little triangle) in Braille and sixel.
+- ~~Turtle glyph rendering (the little triangle) in Braille and sixel~~
+  — done: the shared marker draws Mikro-Logo's little open arrowhead
+  (`PIL`/`PILIND`, and English `ST`). A distinct filled English turtle
+  glyph can follow if wanted.
 - Emacs major mode beyond the stub (`emacs/logo-mode.el`): font-lock
   for both dialects, indentation for `TO...END` / `BEGYND...SLUT` and
   brackets.

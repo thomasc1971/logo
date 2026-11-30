@@ -88,6 +88,10 @@ The interactive TUI (Tapestry Elm application):
   `farvel` quits. The command line follows the manual's editing keys:
   `←`/`→`, `↑`/`↓` for start/end, Insert, Delete, Backspace, and F1 to
   recall the previous sentence line.
+- the turtle marker is the manual's little open arrowhead (fig. 5,
+  fig. 18), drawn over Braille or sixel. `pil` toggles it persistently;
+  `pilind` shows it until the next move or turn; `pilud` removes a
+  `pilind` arrow. It is an overlay, not a drawing segment.
 - single-line command input: `MAKE` variables and turtle state persist
   across lines. In English, a `TO ... END` definition must be called in
   the same submission (procedure definitions in earlier submissions are

@@ -5,6 +5,11 @@
 ;; graphics backends (graphics.lisp) turn a canvas into bytes for a specific
 ;; terminal, and the TUI (tui.lisp) turns it into text lines.
 ;;
+;; The turtle marker is not part of the canvas. The renderers take an
+;; optional marker pose (X Y HEADING) and draw Mikro-Logo's little open
+;; arrowhead over the segments, so PILIND's arrow leaves no trail when the
+;; turtle moves (manual §4.2.4).
+;;
 ;; Canvas representation (alist):
 ;;   (:width . W) (:height . H)        ; logical units, origin at centre
 ;;   (:segments . SEGMENTS)             ; list of (x1 y1 x2 y2 color)
@@ -69,11 +74,13 @@
 ;; ---------------------------------------------------------------------------
 ;; Rasterization: Bresenham line on an integer dot grid
 ;; ---------------------------------------------------------------------------
-(defun canvas-rasterize (c cols rows)
+(defun canvas-rasterize (c cols rows &optional marker)
   "Rasterize canvas C into a grid of COLS x ROWS dots (0/1).
    Returns a vector of ROWS vectors, each of COLS integers (0 or 1).
    Row 0 is the TOP of the picture (y-up Logo coords flipped).
-   The canvas is scaled to fit, preserving aspect, centred."
+   The canvas is scaled to fit, preserving aspect, centred.
+   MARKER, when given, is a turtle pose (X Y HEADING) drawn as
+   Mikro-Logo's little open arrowhead on top of the canvas."
   (let* ((w (canvas-width c))
          (h (canvas-height c))
          (grid (make-vector rows 0)))
@@ -82,14 +89,50 @@
     (let* ((scale (min (/ (- cols 1) (max w 1)) (/ (- rows 1) (max h 1)))))
       (let loop ((segs (canvas-segments c)))
         (if (null? segs)
-          grid
-          (let* ((s (car segs))
-                 (x1 (floor (+ (* (car s) scale) (/ (- cols 1) 2))))
-                 (y1 (floor (+ (* (cadr s) scale) (/ (- rows 1) 2))))
-                 (x2 (floor (+ (* (car (cddr s)) scale) (/ (- cols 1) 2))))
-                 (y2 (floor (+ (* (cadr (cddr s)) scale) (/ (- rows 1) 2)))))
-            (canvas-plot-line grid cols rows x1 y1 x2 y2)
-            (loop (cdr segs))))))))
+          nil
+          (let* ((s (car segs)))
+            (canvas-plot-line grid cols rows
+             (canvas-dot-x (car s) scale cols)
+             (canvas-dot-y (cadr s) scale rows)
+             (canvas-dot-x (car (cddr s)) scale cols)
+             (canvas-dot-y (cadr (cddr s)) scale rows))
+            (loop (cdr segs)))))
+      (when (not (null? marker))
+        (canvas-plot-turtle-marker grid cols rows scale marker))
+      grid)))
+
+(defun canvas-dot-x (x scale cols)
+  "Map logical X to a dot column using SCALE on a grid COLS wide."
+  (floor (+ (* x scale) (/ (- cols 1) 2))))
+
+(defun canvas-dot-y (y scale rows)
+  "Map logical Y to a dot row using SCALE on a ROWS-high grid."
+  (floor (+ (* y scale) (/ (- rows 1) 2))))
+
+;; Mikro-Logo draws the turtle as a little open arrowhead, not a filled
+;; triangle: two short strokes from the tip, 45 degrees off the heading
+;; (manual fig. 5 and fig. 18).
+(define *canvas-turtle-marker-length* 15.0)
+
+(defun canvas-plot-turtle-marker (grid cols rows scale marker)
+  "Plot the turtle marker at MARKER = (X Y HEADING) into GRID.
+   The two arms sit behind the tip, so the arrow points along HEADING."
+  (let* ((x (car marker))
+         (y (cadr marker))
+         (heading (caddr marker))
+         (length *canvas-turtle-marker-length*)
+         (tip-x (canvas-dot-x x scale cols))
+         (tip-y (canvas-dot-y y scale rows)))
+    (let loop ((angles (list (+ heading 135) (+ heading 225))))
+      (if (null? angles)
+        grid
+        (let* ((rad (logo-deg->rad (car angles)))
+               (arm-x (+ x (* length (sin rad))))
+               (arm-y (+ y (* length (cos rad)))))
+          (canvas-plot-line grid cols rows tip-x tip-y
+           (canvas-dot-x arm-x scale cols)
+           (canvas-dot-y arm-y scale rows))
+          (loop (cdr angles)))))))
 
 (defun canvas-plot-line (grid cols rows x1 y1 x2 y2)
   "Plot a Bresenham line into GRID. Mutates the row vectors."
@@ -128,23 +171,26 @@
    (list 1 1 16) (list 1 2 32) (list 0 3 64) (list 1 3 128)))
 
 ;; The TUI asks for the same picture on every keystroke; canvases are
-;; immutable values, so one entry keyed by `eq?' is enough.
+;; immutable values, so one entry keyed by `eq?' on the canvas plus the
+;; marker pose value is enough.
 (define *canvas-braille-cache* nil)
 
-(defun canvas->braille-lines (c cols rows)
+(defun canvas->braille-lines (c cols rows &optional marker)
   "Render canvas C as a list of ROWS strings, each of COLS Braille
-   characters (2x4 dots per cell, so COLS*2 x ROWS*4 dots of resolution)."
+   characters (2x4 dots per cell, so COLS*2 x ROWS*4 dots of resolution).
+   MARKER, when given, is the turtle pose drawn on top of the canvas."
   (let ((memo *canvas-braille-cache*))
     (if
-      (and memo (eq? (car memo) c) (= (cadr memo) cols) (= (caddr memo) rows))
-      (cadddr memo)
-      (let ((lines (canvas-braille-lines c cols rows)))
-        (set! *canvas-braille-cache* (list c cols rows lines))
+      (and memo (eq? (car memo) c) (= (cadr memo) cols) (= (caddr memo) rows)
+           (equal? (cadddr memo) marker))
+      (list-ref memo 4)
+      (let ((lines (canvas-braille-lines c cols rows marker)))
+        (set! *canvas-braille-cache* (list c cols rows marker lines))
         lines))))
 
-(defun canvas-braille-lines (c cols rows)
+(defun canvas-braille-lines (c cols rows &optional marker)
   "Render C as Braille lines. Internal: see `canvas->braille-lines'."
-  (let* ((grid (canvas-rasterize c (* cols 2) (* rows 4)))
+  (let* ((grid (canvas-rasterize c (* cols 2) (* rows 4) marker))
          (lines nil))
     (do ((r 0 (+ r 1))) ((>= r rows) (reverse lines))
       (let* ((line ""))

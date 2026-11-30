@@ -48,6 +48,8 @@
  'turtle-pen-color 'turtle-visible? 'turtle-canvas 'turtle-output
  'turtle-with 'turtle-forward 'turtle-move-to 'turtle-turn
  'turtle-set-heading 'turtle-clear 'turtle-home 'turtle-print
+ 'turtle-marker 'turtle-marker-persistent? 'turtle-show 'turtle-hide
+ 'turtle-show-once 'turtle-hide-once 'turtle-toggle-marker
  ;; primitives.lisp
  'logo-primitive-arity
  ;; parser.lisp

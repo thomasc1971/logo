@@ -72,12 +72,13 @@
 (defun logo-render-state (state backend)
   "Render a valid STATE's canvas with BACKEND and print picture + transcript."
   (let* ((turtle (logo-interp-turtle state))
-         (canvas (turtle-canvas turtle)))
+         (canvas (turtle-canvas turtle))
+         (marker (turtle-marker turtle)))
     (if (eq? backend 'sixel)
       (let ((size (logo-graphics-sixel-size 480 360)))
-        (princ (logo-render-sixel canvas (car size) (cdr size)))
+        (princ (logo-render-sixel canvas (car size) (cdr size) marker))
         (princ "\n"))
-      (let ((lines (canvas->braille-lines canvas 60 15)))
+      (let ((lines (canvas->braille-lines canvas 60 15 marker)))
         (let loop ((rest lines))
           (if (null? rest)
             nil

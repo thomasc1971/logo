@@ -119,13 +119,24 @@ variable reads as `0` (manual §4.1).
 | `sætx` / `sæty`                | `SETX` / `SETY`         |                                       |
 | `drejtil`                      | `SETH`                  |                                       |
 | `hvor x y h`                   | assigns x, y, heading   |                                       |
-| `pilind` / `pilud`             | show/hide turtle flag   | not drawn                             |
+| `pil`                          | toggle turtle arrow     | persistent; manual §5.4               |
+| `pilind` / `pilud`             | show/hide turtle arrow  | one-shot; erased by motion            |
 | `skriv expr`                   | `PRINT`                 | writes to the top message line        |
 | `sætning text`                 | `PRINT` text            | writes to the top message line        |
 | `x := expr`, `x = expr`        | assignment              |                                       |
 | `stop`                         | `STOP`                  |                                       |
 | `hvis` / `ellers` / `sluthvis` | `IF` / `IFELSE`         |                                       |
 | `gentag` / `hertil`            | `REPEAT`                |                                       |
+
+The turtle marker is the manual's little open arrowhead (fig. 5 and
+fig. 18): two short strokes from the turtle's position, pointing along
+its heading. It is an overlay, not part of the drawing. It starts
+hidden; `pil` toggles a persistent arrow, while `pilind` shows it only
+until the next move or turn (manual §4.2.4). `pilud` removes a `pilind`
+arrow but leaves a `pil` arrow alone. `pil` is a command (manual §5.4),
+not a turtle sentence, so it is accepted on the command line and
+not inside a procedure. The arrow is rendered in both Braille and
+sixel.
 
 ### The screen
 
@@ -180,28 +191,31 @@ appendix E.
 
 - Origin at canvas centre, `x` right, `y` up.
 - Heading `0` = north (up), clockwise positive (`RT 90` faces east).
-- Turtle starts at `(0, 0)` facing north, pen down.
+- Turtle starts at `(0, 0)` facing north, pen down, with its marker
+  hidden. `ST` shows the marker and keeps it at the turtle's pose as it
+  moves; `HT` hides it. The marker is drawn over the canvas in both
+  Braille and sixel and is never recorded as a drawing segment.
 
 ## Commands (primitives)
 
-| Word                    | Arity | Effect                                     |
-| ----------------------- | ----- | ------------------------------------------ |
-| `FD` / `FORWARD`        | 1     | Move forward, drawing if pen down          |
-| `BK` / `BACK`           | 1     | Move backward                              |
-| `RT` / `RIGHT`          | 1     | Turn clockwise                             |
-| `LT` / `LEFT`           | 1     | Turn counter-clockwise                     |
-| `SETH` / `SETHEADING`   | 1     | Set heading                                |
-| `SETX`                  | 1     | Move to x (draws if pen down)              |
-| `SETY`                  | 1     | Move to y                                  |
-| `HOME`                  | 0     | Go to origin, face north                   |
-| `CS` / `CLEAN`          | 0     | Clear the drawing                          |
-| `PU` / `PENUP`          | 0     | Pen up                                     |
-| `PD` / `PENDOWN`        | 0     | Pen down                                   |
-| `ST` / `SHOWTURTLE`     | 0     | Show turtle (state only; not rendered)     |
-| `HT` / `HIDETURTLE`     | 0     | Hide turtle                                |
-| `SETPC` / `SETPENCOLOR` | 1     | Pen colour: `[r g b]` list, number, or nil |
-| `SETBG`                 | 1     | Background colour (recorded on canvas)     |
-| `PRINT` / `PR` / `SHOW` | 1     | Print one value to the transcript          |
+| Word                    | Arity | Effect                                          |
+| ----------------------- | ----- | ----------------------------------------------- |
+| `FD` / `FORWARD`        | 1     | Move forward, drawing if pen down               |
+| `BK` / `BACK`           | 1     | Move backward                                   |
+| `RT` / `RIGHT`          | 1     | Turn clockwise                                  |
+| `LT` / `LEFT`           | 1     | Turn counter-clockwise                          |
+| `SETH` / `SETHEADING`   | 1     | Set heading                                     |
+| `SETX`                  | 1     | Move to x (draws if pen down)                   |
+| `SETY`                  | 1     | Move to y                                       |
+| `HOME`                  | 0     | Go to origin, face north                        |
+| `CS` / `CLEAN`          | 0     | Clear the drawing                               |
+| `PU` / `PENUP`          | 0     | Pen up                                          |
+| `PD` / `PENDOWN`        | 0     | Pen down                                        |
+| `ST` / `SHOWTURTLE`     | 0     | Show turtle marker (stays visible across moves) |
+| `HT` / `HIDETURTLE`     | 0     | Hide turtle marker                              |
+| `SETPC` / `SETPENCOLOR` | 1     | Pen colour: `[r g b]` list, number, or nil      |
+| `SETBG`                 | 1     | Background colour (recorded on canvas)          |
+| `PRINT` / `PR` / `SHOW` | 1     | Print one value to the transcript               |
 
 ## Queries (value primitives)
 

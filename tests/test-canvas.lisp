@@ -66,6 +66,38 @@
 (let ((lines (canvas->braille-lines (canvas-make 10 10) 4 2)))
   (assert-equal '("⠀⠀⠀⠀" "⠀⠀⠀⠀") lines "empty canvas is blank braille"))
 
+;; Turtle marker: Mikro-Logo's little open arrowhead is an overlay, drawn
+;; on top of the canvas at the turtle's pose and never added to segments.
+(let* ((c (canvas-make 100 100))
+       (blank (canvas->braille-lines c 10 5))
+       (up (canvas->braille-lines c 10 5 (list 0 0 0)))
+       (up2 (canvas->braille-lines c 10 5 (list 0 0 0)))
+       (right (canvas->braille-lines c 10 5 (list 0 0 90))))
+  (assert-equal #t (not (equal? up blank))
+   "turtle marker renders on an empty canvas")
+  (assert-equal #t (eq? up up2) "marker braille is memoized by pose value")
+  (assert-equal #t (not (equal? up right))
+   "a different heading re-encodes the marker")
+  (assert-equal 0 (length (canvas-segments c))
+   "the marker is not a canvas segment"))
+
+;; The marker is an open arrowhead pointing along the heading: with
+;; heading 0 (up) both arms sit below the tip; heading 180 (down) puts
+;; them above. A 21x21 grid over a 100x100 canvas has a 3-dot arm.
+(let* ((c (canvas-make 100 100))
+       (up (canvas-rasterize c 21 21 (list 0 0 0)))
+       (down (canvas-rasterize c 21 21 (list 0 0 180))))
+  (assert-equal 1 (vector-ref (vector-ref up 13) 12)
+   "heading-up marker has a right arm below the tip")
+  (assert-equal 1 (vector-ref (vector-ref up 13) 7)
+   "heading-up marker has a left arm below the tip")
+  (assert-equal 0 (vector-ref (vector-ref up 7) 12)
+   "heading-up marker has no arm above the tip")
+  (assert-equal 1 (vector-ref (vector-ref down 8) 12)
+   "heading-down marker has a right arm above the tip")
+  (assert-equal 1 (vector-ref (vector-ref down 8) 7)
+   "heading-down marker has a left arm above the tip"))
+
 ;; The Braille memo returns the same list for the same immutable canvas/size
 (let* ((c (canvas-add-segment (canvas-make 100 100) 0 -50 0 50 nil))
        (a (canvas->braille-lines c 10 5))

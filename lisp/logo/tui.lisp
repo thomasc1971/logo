@@ -627,7 +627,8 @@
   "Return Tapestry graphics placements for MODEL on SIZE, or nil.
    A sixel picture is placed at the first drawing row (row 2); Tapestry
    writes it after the text rows, and a changed or removed placement
-   forces the full repaint that clears the old picture."
+   forces the full repaint that clears the old picture. A visible turtle
+   marker alone is enough to need a picture, even on an empty canvas."
   (if (null? size)
     nil
     (let* ((height (car size))
@@ -636,12 +637,13 @@
            (pixels (logo-tui-sixel-pixels model width canvas-rows)))
       (if (null? pixels)
         nil
-        (let ((canvas
-               (turtle-canvas (logo-interp-turtle (logo-model-state model)))))
-          (if (pair? (canvas-segments canvas))
+        (let* ((turtle (logo-interp-turtle (logo-model-state model)))
+               (canvas (turtle-canvas turtle))
+               (marker (turtle-marker turtle)))
+          (if (or (pair? (canvas-segments canvas)) (not (null? marker)))
             (list
              (list 2 1
-              (logo-render-sixel canvas (car pixels) (cdr pixels))))
+              (logo-render-sixel canvas (car pixels) (cdr pixels) marker)))
             nil))))))
 
 (defun logo-tui-drawing-lines (model width rows)
@@ -649,19 +651,21 @@
    The canvas gets every row the transcript does not need, so a taller
    terminal draws a larger picture; the English transcript sits at the
    bottom of the area. With sixel the drawing rows stay blank; Tapestry's
-   graphics layer paints the picture over them."
+   graphics layer paints the picture over them. A visible turtle marker
+   is drawn over the canvas in both backends."
   (if (<= rows 0)
     nil
     (let* ((transcript (logo-model-transcript model))
            (transcript-rows (logo-tui-transcript-rows model rows))
            (canvas-rows (logo-tui-canvas-rows model rows))
-           (canvas
-            (turtle-canvas (logo-interp-turtle (logo-model-state model))))
+           (turtle (logo-interp-turtle (logo-model-state model)))
+           (canvas (turtle-canvas turtle))
+           (marker (turtle-marker turtle))
            (pixels (logo-tui-sixel-pixels model width canvas-rows))
            (canvas-lines
             (if pixels
               (logo-tui-blank-lines canvas-rows)
-              (canvas->braille-lines canvas width canvas-rows)))
+              (canvas->braille-lines canvas width canvas-rows marker)))
            (shown (logo-tui-tail transcript transcript-rows)))
       (append canvas-lines
        (map (lambda (line) (logo-tui-pad-line line width)) shown)))))

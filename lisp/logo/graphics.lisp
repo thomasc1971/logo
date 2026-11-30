@@ -79,14 +79,15 @@
           (terminal:terminal-capabilities-from-replies nil))))
     (if pixel pixel (cons (or default-w 480) (or default-h 360)))))
 
-(defun logo-render (canvas backend cols rows &optional pixel-w pixel-h)
+(defun logo-render (canvas backend cols rows &optional pixel-w pixel-h marker)
   "Render CANVAS with BACKEND. COLS/ROWS are character cells for canvas;
-   PIXEL-W/PIXEL-H are pixels for sixel. Returns a string, or nil if the
-   backend is not yet implemented (kitty, iterm2)."
+   PIXEL-W/PIXEL-H are pixels for sixel. MARKER, when given, is the
+   turtle pose drawn on top. Returns a string, or nil if the backend is
+   not yet implemented (kitty, iterm2)."
   (cond
-    ((eq? backend 'canvas) (canvas->braille-lines canvas cols rows))
+    ((eq? backend 'canvas) (canvas->braille-lines canvas cols rows marker))
     ((eq? backend 'sixel)
-     (logo-render-sixel canvas (or pixel-w 480) (or pixel-h 360)))
+     (logo-render-sixel canvas (or pixel-w 480) (or pixel-h 360) marker))
     ((or (eq? backend 'kitty) (eq? backend 'iterm2)) nil)
     (#t (error (format nil "unknown graphics backend: ~a" backend)))))
 
@@ -94,27 +95,29 @@
 ;; Sixel encoder
 ;; ---------------------------------------------------------------------------
 ;; One-entry memo: the TUI asks for the same picture on every keystroke.
-;; Canvases are immutable values, so `eq?' on the canvas is enough.
+;; Canvases are immutable values, so `eq?' on the canvas plus the marker
+;; pose value is enough.
 (define *logo-sixel-cache* nil)
 
-(defun logo-render-sixel (canvas width height)
+(defun logo-render-sixel (canvas width height &optional marker)
   "Encode CANVAS as a DCS sixel string of WIDTH x HEIGHT pixels.
    Single-color palette (index 1 = white, transparent background).
+   MARKER, when given, is the turtle pose drawn on top.
    Includes the Pan/Pad raster attributes (\"1;1;W;H) so coffer clamps
    the image to its declared size instead of rounding up to 6-row bands.
-   Memoized on (CANVAS WIDTH HEIGHT); a canvas is immutable."
+   Memoized on (CANVAS WIDTH HEIGHT MARKER); a canvas is immutable."
   (let ((memo *logo-sixel-cache*))
     (if
       (and memo (eq? (car memo) canvas) (= (cadr memo) width)
-           (= (caddr memo) height))
-      (cadddr memo)
-      (let ((s (logo-sixel-encode canvas width height)))
-        (set! *logo-sixel-cache* (list canvas width height s))
+           (= (caddr memo) height) (equal? (cadddr memo) marker))
+      (list-ref memo 4)
+      (let ((s (logo-sixel-encode canvas width height marker)))
+        (set! *logo-sixel-cache* (list canvas width height marker s))
         s))))
 
-(defun logo-sixel-encode (canvas width height)
+(defun logo-sixel-encode (canvas width height marker)
   "Encode CANVAS as a DCS sixel string. Internal: see `logo-render-sixel'."
-  (let* ((grid (canvas-rasterize canvas width height))
+  (let* ((grid (canvas-rasterize canvas width height marker))
          (out (open-output-string))
          (bands
           (+ (quotient height 6) (if (= 0 (modulo height 6)) 0 1))))

@@ -141,6 +141,13 @@ see fit: Braille at 2×4 dots per cell for text mode, sixel at native
 pixel size for portty. This keeps the interpreter testable headlessly
 and the TUI backend-agnostic.
 
+The turtle marker is not a segment. It is an ephemeral pose overlay
+passed to the rasterizers next to the canvas, so Mikro-Logo's `PILIND`
+arrow disappears when the turtle moves instead of leaving a trail;
+`PIL` and English `ST` keep it at every pose. The overlay is part of
+the render cache key, so typing does not re-encode a sixel picture or
+repaint Braille rows.
+
 ### Tapestry as the TUI shell, not a custom loop
 
 The interactive app is an Elm Architecture program (`model/update/view`)

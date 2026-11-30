@@ -50,6 +50,17 @@
 (let ((t (run-turtle "BK 30")))
   (assert-close -30.0 (turtle-y t) 0.001 "BK 30 y=-30"))
 
+;; Turtle marker: hidden at startup, ST shows it persistently, HT hides it
+(let ((t (run-turtle "")))
+  (assert-equal nil (turtle-marker t) "turtle marker starts hidden"))
+(let ((t (run-turtle "ST FD 50")))
+  (assert-equal '(0.0 50.0 0) (turtle-marker t) "ST marker follows a move")
+  (assert-equal #t (turtle-marker-persistent? t) "ST marker is persistent"))
+(let ((t (run-turtle "ST HT")))
+  (assert-equal nil (turtle-marker t) "HT hides the marker")
+  (assert-equal #f (turtle-marker-persistent? t)
+   "HT stops keeping the marker visible"))
+
 ;; Pen up: no segment
 (let ((t (run-turtle "PU FD 100 PD FD 100")))
   (assert-equal 1 (length (canvas-segments (turtle-canvas t)))

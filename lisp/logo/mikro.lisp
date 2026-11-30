@@ -39,8 +39,8 @@
    (list "SÆTX" "SETX" 1)
    (list "SÆTY" "SETY" 1)
    (list "DREJTIL" "SETH" 1)
-   (list "PILIND" "ST" 0)
-   (list "PILUD" "HT" 0)))
+   (list "PILIND" "PILIND" 0)
+   (list "PILUD" "PILUD" 0)))
 
 (defun logo-mikro-command (name)
   "Return (CANONICAL . ARITY) for Danish command NAME, or nil."
@@ -492,6 +492,11 @@
         (cond
           ((not (null? proc-arity))
            (logo-mikro-parse-call vec i end name proc-arity mode))
+          ;; PIL is a system command (manual §5.4), not a turtle sentence:
+          ;; accept it on the command line, reject it inside procedures.
+          ((and (equal? name "PIL") (eq? mode 'command-line))
+           (cons (list 'cmd "MIKRO-PIL")
+            (logo-mikro-expect-line-end vec (+ i 1) end mode)))
           ((not (null? alias))
            (logo-mikro-parse-call vec i end (car alias) (cdr alias) mode))
           (#t (error (format nil "Hvad betyder ~a?" name))))))))

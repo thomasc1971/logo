@@ -68,12 +68,21 @@
 (logo-define-primitive "PD" 0 (lambda (t args) (turtle-with t 'pen-down #t)))
 (logo-define-primitive "PENDOWN" 0
  (lambda (t args) (turtle-with t 'pen-down #t)))
-(logo-define-primitive "ST" 0 (lambda (t args) (turtle-with t 'visible #t)))
+(logo-define-primitive "ST" 0 (lambda (t args) (turtle-show t)))
 (logo-define-primitive "SHOWTURTLE" 0
- (lambda (t args) (turtle-with t 'visible #t)))
-(logo-define-primitive "HT" 0 (lambda (t args) (turtle-with t 'visible #f)))
+ (lambda (t args) (turtle-show t)))
+(logo-define-primitive "HT" 0 (lambda (t args) (turtle-hide t)))
 (logo-define-primitive "HIDETURTLE" 0
- (lambda (t args) (turtle-with t 'visible #f)))
+ (lambda (t args) (turtle-hide t)))
+;; Mikro-Logo's marker sentences (manual §4.2.4). They are not ST/HT:
+;; the PILIND arrow is erased by the next move or turn, while PILUD
+;; leaves a persistent PIL arrow up. PIL itself is a command (manual
+;; §5.4), lowered as MIKRO-PIL on the command line only; procedures
+;; cannot call it.
+(logo-define-primitive "PILIND" 0 (lambda (t args) (turtle-show-once t)))
+(logo-define-primitive "PILUD" 0 (lambda (t args) (turtle-hide-once t)))
+(logo-define-primitive "MIKRO-PIL" 0
+ (lambda (t args) (turtle-toggle-marker t)))
 
 (defun logo-set-pen-color (t color)
   "Set pen color. COLOR is a (r g b) list, a number (palette index), or a

@@ -28,6 +28,11 @@
 (defun run-mikro-line (source)
   (logo-run source 200 200 'mikro 'command-line))
 
+(defun marker-int (t)
+  "Return the turtle marker pose with floored coordinates, or nil."
+  (let ((marker (turtle-marker t)))
+    (if (null? marker) nil (map floor marker))))
+
 ;; ---------------------------------------------------------------------------
 ;; Tokenizer and parser
 ;; ---------------------------------------------------------------------------
@@ -78,6 +83,15 @@
      ((cmd "FD" 10))))
  (logo-mikro-parse "hvis x<10; frem 10; sluthvis" 'command-line)
  "single-line HVIS")
+(assert-equal '((cmd "PILIND")) (logo-mikro-parse "pilind" 'command-line)
+ "PILIND parses as a sentence")
+(assert-equal '((cmd "PILUD")) (logo-mikro-parse "pilud" 'command-line)
+ "PILUD parses as a sentence")
+(assert-equal '((cmd "MIKRO-PIL")) (logo-mikro-parse "pil" 'command-line)
+ "PIL parses on the command line")
+
+(assert-true (error? (logo-mikro-parse "pil" 'procedure))
+ "PIL is rejected inside a procedure")
 
 ;; ---------------------------------------------------------------------------
 ;; Interpreter
@@ -166,6 +180,47 @@ spiral 2 90
 
 (assert-equal '("0" "10" "0") (turtle-output (logo-interp-turtle hvor-state))
  "HVOR assigns x, y and heading")
+
+;; Turtle marker sentences (manual §4.2.4). PIL itself is a command
+;; (manual §5.4): it parses on the command line and the TUI handles it.
+(define pil-state
+  (logo-interp-turtle (run-mikro-line "pil\nfrem 10\nvenstre 90\n")))
+
+(assert-equal '(0 10 270) (marker-int pil-state)
+ "PIL marks the turtle at its new pose after a move and turn")
+(assert-equal #t (turtle-marker-persistent? pil-state)
+ "PIL keeps the marker after movement")
+
+(define pilind-state (run-mikro "pilind\n"))
+
+(assert-equal '(0 0 0) (marker-int (logo-interp-turtle pilind-state))
+ "PILIND shows the marker at the current pose")
+(assert-equal nil
+ (marker-int (logo-interp-turtle (run-mikro "pilind\nfrem 10\n")))
+ "a PILIND marker is erased by a move")
+(assert-equal nil
+ (marker-int (logo-interp-turtle (run-mikro "pilind\nvenstre 90\n")))
+ "a PILIND marker is erased by a turn")
+(assert-equal '(0 0 0)
+ (marker-int (logo-interp-turtle (run-mikro "pilind\nviskud\n")))
+ "VISKUD keeps the PILIND marker, which only motion erases")
+(assert-equal nil
+ (marker-int (logo-interp-turtle (run-mikro "pilind\npilud\n")))
+ "PILUD hides a PILIND marker")
+(assert-equal nil
+ (marker-int (logo-interp-turtle (run-mikro "pilind\nstart\n")))
+ "START erases a PILIND marker")
+(assert-equal '(0 10 0)
+ (marker-int
+  (logo-interp-turtle (run-mikro-line "pil\npilud\nfrem 10\n")))
+ "PILUD leaves a persistent PIL marker alone")
+(assert-equal nil
+ (marker-int (logo-interp-turtle (run-mikro-line "pil\npil\n")))
+ "PIL toggles the marker off")
+(assert-equal '(0 0 0)
+ (marker-int
+  (logo-interp-turtle (run-mikro-line "pil\nfrem 10\nstart\n")))
+ "PIL keeps the marker through START")
 
 ;; ---------------------------------------------------------------------------
 ;; Procedure compiler

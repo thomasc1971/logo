@@ -10,22 +10,32 @@
 ;;   (:pen-down . #t/#f)
 ;;   (:pen-color . (R G B) or nil)
 ;;   (:pen-size . N)
-;;   (:visible . #t/#f)
+;;   (:visible . #t/#f)                  ; draw the turtle marker now
+;;   (:marker-persistent . #t/#f)        ; keep it across moves (ST, PIL)
 ;;   (:canvas . CANVAS)                  ; everything drawn so far
 ;;   (:output . STRINGS)                 ; PRINT/SHOW transcript
+;;
+;; The turtle marker is an overlay, not part of the canvas: Mikro-Logo's
+;; little arrow marks where the turtle stands, and it must not leave a
+;; trail behind when the turtle moves (manual §4.2.4, §5.4). PILIND shows
+;; it until the next move or turn; ST and Mikro's PIL keep it visible at
+;; every pose.
 ;;
 ;; Internal file: loaded by logo.lisp into the `logo` package.
 (provide 'logo-turtle)
 
 (defun turtle-make (width height)
-  "Create a fresh turtle on an empty WIDTH x HEIGHT canvas."
+  "Create a fresh turtle on an empty WIDTH x HEIGHT canvas.
+   The marker starts hidden: Mikro-Logo has no arrow until PIL or
+   PILIND (manual appendix C), and English ST shows it explicitly."
   (list (cons 'x 0.0)
    (cons 'y 0.0)
    (cons 'heading 0)
    (cons 'pen-down #t)
    (cons 'pen-color nil)
    (cons 'pen-size 1)
-   (cons 'visible #t)
+   (cons 'visible #f)
+   (cons 'marker-persistent #f)
    (cons 'canvas (canvas-make width height))
    (cons 'output nil)))
 
@@ -40,6 +50,16 @@
 (defun turtle-pen-color (t) (cdr (assoc 'pen-color t)))
 
 (defun turtle-visible? (t) (cdr (assoc 'visible t)))
+
+(defun turtle-marker-persistent? (t)
+  (cdr (assoc 'marker-persistent t)))
+
+(defun turtle-marker (t)
+  "Return the turtle marker pose (X Y HEADING), or nil when hidden.
+   Rendering turns the pose into Mikro-Logo's little open arrow."
+  (if (turtle-visible? t)
+    (list (turtle-x t) (turtle-y t) (turtle-heading t))
+    nil))
 
 (defun turtle-canvas (t) (cdr (assoc 'canvas t)))
 
@@ -56,6 +76,34 @@
           (loop (cdr rest)))))
     (cons (cons key value) (reverse bindings))))
 
+(defun turtle-marker-after-motion (t)
+  "Hide a one-shot marker after T moves or turns.
+   A persistent marker (ST or Mikro PIL) stays visible at the new pose;
+   PILIND's arrow is erased by the next movement (manual §4.2.4)."
+  (if (turtle-marker-persistent? t) t (turtle-with t 'visible #f)))
+
+(defun turtle-show (t)
+  "Show the turtle marker and keep it visible at every pose (ST)."
+  (turtle-with (turtle-with t 'marker-persistent #t) 'visible #t))
+
+(defun turtle-hide (t)
+  "Hide the turtle marker and stop keeping it visible (HT)."
+  (turtle-with (turtle-with t 'marker-persistent #f) 'visible #f))
+
+(defun turtle-show-once (t)
+  "Show the marker until the next move or turn (Mikro PILIND)."
+  (turtle-with t 'visible #t))
+
+(defun turtle-hide-once (t)
+  "Hide a PILIND marker. A persistent PIL marker is unaffected."
+  (if (turtle-marker-persistent? t) t (turtle-with t 'visible #f)))
+
+(defun turtle-toggle-marker (t)
+  "Toggle the persistent turtle marker (Mikro PIL, manual §5.4)."
+  (if (turtle-marker-persistent? t)
+    (turtle-hide t)
+    (turtle-show t)))
+
 (defun turtle-forward (t dist)
   "Move turtle T forward DIST units. Draws a segment if the pen is down."
   (let* ((rad (logo-deg->rad (turtle-heading t)))
@@ -65,7 +113,9 @@
 
 (defun turtle-move-to (t nx ny)
   "Move turtle T to (NX, NY), drawing if the pen is down."
-  (let* ((t2 (turtle-with (turtle-with t 'x nx) 'y ny)))
+  (let* ((t2
+          (turtle-marker-after-motion
+           (turtle-with (turtle-with t 'x nx) 'y ny))))
     (if (turtle-pen-down? t)
       (turtle-with t2 'canvas
        (canvas-add-segment (turtle-canvas t)
@@ -75,12 +125,14 @@
 
 (defun turtle-turn (t degrees)
   "Turn turtle T by DEGREES (clockwise positive, Logo convention)."
-  (turtle-with t 'heading
-   (logo-normalize-heading (+ (turtle-heading t) degrees))))
+  (turtle-marker-after-motion
+   (turtle-with t 'heading
+    (logo-normalize-heading (+ (turtle-heading t) degrees)))))
 
 (defun turtle-set-heading (t degrees)
   "Set turtle T heading to DEGREES."
-  (turtle-with t 'heading (logo-normalize-heading degrees)))
+  (turtle-marker-after-motion
+   (turtle-with t 'heading (logo-normalize-heading degrees))))
 
 (defun turtle-clear (t)
   "Clear the drawing (CS), keeping position, heading and pen state."

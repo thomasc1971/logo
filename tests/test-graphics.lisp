@@ -139,6 +139,22 @@
   (assert-true (not (eq? a (logo-render-sixel c 12 18)))
    "a different size re-encodes"))
 
+;; The turtle marker is an overlay, so a pose on an empty canvas still
+;; needs a sixel picture; value equality keeps typing from re-encoding it.
+(let* ((c (canvas-make 100 100))
+       (up (logo-render-sixel c 60 60 (list 0 0 0)))
+       (up2 (logo-render-sixel c 60 60 (list 0 0 0)))
+       (right (logo-render-sixel c 60 60 (list 0 0 90)))
+       (blank (logo-render-sixel c 60 60)))
+  (assert-true (not (null? (test-sixel-first-band up)))
+   "a turtle marker alone paints sixel pixels")
+  (assert-equal #t (eq? up up2)
+   "marker sixel is memoized by pose value")
+  (assert-equal #t (not (equal? up right))
+   "a different heading re-encodes the marker")
+  (assert-true (not (equal? up blank))
+   "the marker changes an empty sixel picture"))
+
 ;; logo-render dispatch
 (let* ((c (canvas-add-segment (canvas-make 100 100) 0 0 0 50 nil)))
   (assert-equal 5 (length (logo-render c 'canvas 10 5)) "render canvas lines")
@@ -146,7 +162,12 @@
    "render sixel dispatch")
   (assert-equal nil (logo-render c 'kitty 10 5) "render kitty is planned (nil)")
   (assert-equal nil (logo-render c 'iterm2 10 5)
-   "render iterm2 is planned (nil)"))
+   "render iterm2 is planned (nil)")
+  (assert-equal #t
+   (not
+    (equal? (logo-render c 'canvas 10 5 nil nil (list 0 0 0))
+     (logo-render c 'canvas 10 5)))
+   "logo-render passes the turtle marker to the canvas backend"))
 
 (format #t "~%Passed: ~a, Failed: ~a~%" passed failed)
 
