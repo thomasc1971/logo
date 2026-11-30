@@ -66,6 +66,17 @@
   (assert-equal 1 (length (canvas-segments (turtle-canvas t)))
    "PU suppresses segment"))
 
+;; A zero-distance move is not a line: no segment, and so no stray dot
+(let ((t (run-turtle "FD 0")))
+  (assert-equal 0 (length (canvas-segments (turtle-canvas t)))
+   "FD 0 draws no segment"))
+(let ((t (run-turtle "HOME")))
+  (assert-equal 0 (length (canvas-segments (turtle-canvas t)))
+   "HOME at the origin draws no segment"))
+(let ((t (run-turtle "FD 10 HOME HOME")))
+  (assert-equal 2 (length (canvas-segments (turtle-canvas t)))
+   "a second HOME at the origin draws nothing"))
+
 ;; Square closes: REPEAT 4 [FD 100 RT 90] returns to origin
 (let ((t (run-turtle "REPEAT 4 [FD 100 RT 90]")))
   (assert-equal 4 (length (canvas-segments (turtle-canvas t)))

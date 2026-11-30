@@ -112,15 +112,18 @@
     (turtle-move-to t nx ny)))
 
 (defun turtle-move-to (t nx ny)
-  "Move turtle T to (NX, NY), drawing if the pen is down."
-  (let* ((t2
+  "Move turtle T to (NX, NY), drawing if the pen is down.
+   A zero-distance move draws nothing: it is not a line, and recording a
+   zero-length segment would leave a stray dot (Mikro START/HJEM at the
+   origin, FD 0, SETX/SETY to the current coordinate)."
+  (let* ((x (turtle-x t))
+         (y (turtle-y t))
+         (t2
           (turtle-marker-after-motion
            (turtle-with (turtle-with t 'x nx) 'y ny))))
-    (if (turtle-pen-down? t)
+    (if (and (turtle-pen-down? t) (not (and (= x nx) (= y ny))))
       (turtle-with t2 'canvas
-       (canvas-add-segment (turtle-canvas t)
-        (turtle-x t) (turtle-y t)
-        nx ny (turtle-pen-color t)))
+       (canvas-add-segment (turtle-canvas t) x y nx ny (turtle-pen-color t)))
       t2)))
 
 (defun turtle-turn (t degrees)
