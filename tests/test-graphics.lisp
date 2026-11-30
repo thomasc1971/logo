@@ -169,6 +169,51 @@
      (logo-render c 'canvas 10 5)))
    "logo-render passes the turtle marker to the canvas backend"))
 
+;; Incremental raster cache: segment lists are prepended, so an extended
+;; canvas shares its tail with the previous one and the encoder only draws
+;; the new segments. The bytes must match a fresh encode exactly.
+(let* ((c1 (canvas-add-segment (canvas-make 100 100) -50 -50 50 50 nil))
+       (c2 (canvas-add-segment c1 0 -50 0 50 nil))
+       (c3 (canvas-add-segment c2 -40 20 40 20 nil)))
+  (logo-render-sixel c1 120 90 (list 0 0 0)) ; seed the raster cache
+  (assert-equal (logo-sixel-encode c2 120 90 (list 5 -5 45))
+   (logo-render-sixel c2 120 90 (list 5 -5 45))
+   "an extended canvas renders like a fresh encode")
+  (assert-equal (logo-sixel-encode c3 120 90 nil)
+   (logo-render-sixel c3 120 90)
+   "a second extension renders like a fresh encode")
+  (assert-equal (logo-sixel-encode c1 120 90 nil)
+   (logo-render-sixel c1 120 90)
+   "going back to an ancestor re-rasterizes"))
+
+;; The turtle marker is an overlay: drawing it must not leave it in the
+;; cached canvas raster, so a later marker-less render is still clean.
+(let* ((c (canvas-add-segment (canvas-make 100 100) 0 0 50 0 nil))
+       (marked (logo-render-sixel c 120 90 (list 0 0 0)))
+       (clean (logo-render-sixel c 120 90)))
+  (assert-equal (logo-sixel-encode c 120 90 nil) clean
+   "the marker overlay leaves the canvas raster cache clean")
+  (assert-true (not (equal? marked clean))
+   "the marker changes the cached canvas render"))
+
+;; A resize is a cache miss (the picture is scaled differently).
+(let* ((c (canvas-add-segment (canvas-make 100 100) -20 -20 30 15 nil))
+       (small (logo-render-sixel c 60 40))
+       (large (logo-render-sixel c 120 80)))
+  (assert-equal (logo-sixel-encode c 120 80 nil) large
+   "a resize re-rasterizes instead of reusing bands")
+  (assert-true (not (equal? small large)) "a resize changes the picture"))
+
+;; CLEAR makes a canvas that is not an extension of the cached one.
+(let* ((c (canvas-add-segment (canvas-make 100 100) -20 -20 30 15 nil))
+       (drawn (logo-render-sixel c 120 90))
+       (cleared (canvas-clear c)))
+  (assert-equal (logo-sixel-encode cleared 120 90 nil)
+   (logo-render-sixel cleared 120 90)
+   "a cleared canvas re-rasterizes")
+  (assert-true (not (equal? drawn (logo-render-sixel cleared 120 90)))
+   "clearing changes the picture"))
+
 (format #t "~%Passed: ~a, Failed: ~a~%" passed failed)
 
 (if (> failed 0) (exit 1) (exit 0))

@@ -37,6 +37,7 @@ bin/logo examples/star.logo           # run a program
 bin/logo -e 'FD 100 RT 90 FD 100'     # one-liner
 bin/logo --backend sixel examples/house.logo
 make check                            # full test suite
+make bench-sixel                      # time the sixel render path
 make run EXAMPLE=examples/spiral.logo
 make format                           # format Lisp sources (Ditty's lisp-fmt)
 make format-check                     # verify sources are lisp-fmt clean
@@ -65,6 +66,9 @@ DITTY_LISP_PATH="$PWD/lisp" ditty tests/test-parser.lisp
 - The TUI needs a Tapestry with `:graphics` overlay support. If it is a
   sibling checkout rather than installed, point Ditty at both trees:
   `DITTY_LISP_PATH="$PWD/lisp:/path/to/tapestry/lisp" make check`.
+- `tests/test-*.lisp` are run by `make check`; `tests/bench-sixel.lisp`
+  is a manual timing harness (`make bench-sixel`) for the render path and
+  is not part of the suite, because timings are noisy and it is slow.
 - Sixel smoke test (manual; needs `coffer`):
 
   ```sh
@@ -132,8 +136,9 @@ DITTY_LISP_PATH="$PWD/lisp" ditty tests/test-parser.lisp
 
 1. Add `logo-render-<name>` in `lisp/logo/graphics.lisp`, dispatch in
    `logo-render`, capability in `logo-graphics-capabilities-from`.
-2. Backends consume the canvas (`canvas-rasterize` gives you a 0/1
-   grid); they must not mutate it.
+2. Backends consume the canvas: `canvas-rasterize` gives a 0/1 dot
+   grid, `canvas-rasterize-bands` six-row band columns (what sixel
+   reads); they must not mutate the canvas.
 3. The CLI `--backend` flag lives in `logo-main.lisp`.
 
 ## Pull requests

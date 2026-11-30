@@ -37,11 +37,14 @@
 (defun canvas-background (c) (cdr (assoc 'background c)))
 
 (defun canvas-add-segment (c x1 y1 x2 y2 color)
-  "Return a new canvas with segment (X1,Y1)-(X2,Y2) appended."
+  "Return a new canvas with segment (X1,Y1)-(X2,Y2) added.
+   Segments are prepended: O(1), and the new list shares its tail with the
+   old one, which lets the sixel raster cache draw only the new segments.
+   Renderers paint every segment into one bitmap, so order does not matter."
   (let* ((seg (list x1 y1 x2 y2 color)))
     (list (cons 'width (canvas-width c))
      (cons 'height (canvas-height c))
-     (cons 'segments (append (canvas-segments c) (list seg)))
+     (cons 'segments (cons seg (canvas-segments c)))
      (cons 'background (canvas-background c)))))
 
 (defun canvas-clear (c)
@@ -158,6 +161,164 @@
                (err3 (if (<= e2 dx) (+ err2 dx) err2))
                (ny (if (<= e2 dx) (+ y sy) y)))
           (loop nx ny err3))))))
+
+;; ---------------------------------------------------------------------------
+;; Rasterization in sixel bands: six dot rows packed into one integer column
+;; ---------------------------------------------------------------------------
+;; The sixel protocol packs six vertical pixels into one character, so its
+;; encoder wants band columns, not dot rows: reading six dot rows per column
+;; and folding them into a character costs six vector lookups per pixel.
+;; Packing the bits during rasterization costs one read-modify-write per dot
+;; instead, and every encode after that reads one small integer per column.
+;; Band B, column X holds dot rows 6B..6B+5, top to bottom, in bits 0..5 --
+;; the sixel bit order. Only sixel uses bands; Braille uses the dot grid.
+;;
+;; `canvas-rasterize-bands' also returns the leftmost/rightmost used column
+;; per band (-1 when the band is empty) so the encoder can skip blank margins
+;; instead of walking the full terminal width for every band.
+(defun canvas-band-scale (c cols rows)
+  "Return the dot scale that fits canvas C into a COLS x ROWS band grid."
+  (min (/ (- cols 1) (max (canvas-width c) 1))
+   (/ (- rows 1) (max (canvas-height c) 1))))
+
+(defun canvas-rasterize-bands (c cols rows &optional marker)
+  "Rasterize canvas C into sixel bands of COLS x ROWS pixels.
+   Returns (BANDS XMIN XMAX):
+   BANDS is a vector of ceil(ROWS/6) vectors of COLS integers; band B,
+   column X has dot row 6B+K in bit K (row 0 = the TOP, like sixel).
+   XMIN/XMAX are vectors of the leftmost/rightmost set column per band,
+   -1 when the band is empty. MARKER, when given, is the turtle pose drawn
+   on top (see `canvas-plot-turtle-marker-bands')."
+  (let* ((bands
+          (make-vector
+           (+ (quotient rows 6)
+            (if (= 0 (remainder rows 6)) 0 1))
+           0))
+         (nbands (length bands))
+         (xmin (make-vector nbands -1))
+         (xmax (make-vector nbands -1))
+         (scale (canvas-band-scale c cols rows)))
+    (do ((b 0 (+ b 1))) ((>= b nbands))
+      (vector-set! bands b (make-vector cols 0)))
+    (let loop ((segs (canvas-segments c)))
+      (if (null? segs)
+        #t
+        (progn
+          (canvas-plot-segment-bands bands xmin xmax cols rows scale
+           (car segs))
+          (loop (cdr segs)))))
+    (when (not (null? marker))
+      (canvas-plot-turtle-marker-bands bands xmin xmax cols rows scale
+       marker))
+    (list bands xmin xmax)))
+
+(defun canvas-plot-segment-bands (bands xmin xmax cols rows scale seg)
+  "Plot one segment SEG of a canvas into BANDS at SCALE."
+  (canvas-plot-band-line bands xmin xmax cols rows
+   (canvas-dot-x (car seg) scale cols)
+   (canvas-dot-y (cadr seg) scale rows)
+   (canvas-dot-x (car (cddr seg)) scale cols)
+   (canvas-dot-y (cadr (cddr seg)) scale rows)))
+
+(defun canvas-plot-turtle-marker-bands (bands xmin xmax cols rows scale marker)
+  "Plot the turtle marker at MARKER = (X Y HEADING) into BANDS.
+   Same little open arrowhead as `canvas-plot-turtle-marker', for sixel."
+  (let* ((x (car marker))
+         (y (cadr marker))
+         (heading (caddr marker))
+         (arm-length *canvas-turtle-marker-length*)
+         (tip-x (canvas-dot-x x scale cols))
+         (tip-y (canvas-dot-y y scale rows)))
+    (let loop ((angles (list (+ heading 135) (+ heading 225))))
+      (if (null? angles)
+        #t
+        (let* ((rad (logo-deg->rad (car angles)))
+               (arm-x (+ x (* arm-length (sin rad))))
+               (arm-y (+ y (* arm-length (cos rad)))))
+          (canvas-plot-band-line bands xmin xmax cols rows tip-x tip-y
+           (canvas-dot-x arm-x scale cols)
+           (canvas-dot-y arm-y scale rows))
+          (loop (cdr angles)))))))
+
+(defun canvas-plot-band-line (bands xmin xmax cols rows x1 y1 x2 y2)
+  "Plot a Bresenham line into BANDS, updating XMIN/XMAX. Mutates BANDS.
+   A line between two in-bounds dots never leaves the grid, so the common
+   case skips the bounds check on every dot."
+  (if
+    (and (>= x1 0) (< x1 cols) (>= y1 0) (< y1 rows) (>= x2 0) (< x2 cols)
+         (>= y2 0) (< y2 rows))
+    (canvas-plot-band-line-in-bounds bands xmin xmax cols rows x1 y1 x2 y2)
+    (canvas-plot-band-line-clipped bands xmin xmax cols rows x1 y1 x2 y2)))
+
+(defun canvas-plot-band-line-in-bounds (bands xmin xmax cols rows x1 y1 x2 y2)
+  "Plot a Bresenham line whose endpoints are known to be inside the grid."
+  (let* ((dx (abs (- x2 x1)))
+         (dy (abs (- y2 y1)))
+         (sx (if (< x1 x2) 1 -1))
+         (sy (if (< y1 y2) 1 -1))
+         (err (- dx dy)))
+    (let loop ((x x1)
+               (y y1)
+               (err err))
+      (let* ((row (- rows 1 y))
+             (band (quotient row 6))
+             (bit (ash 1 (remainder row 6)))
+             (vec (vector-ref bands band))
+             (old (vector-ref vec x)))
+        (vector-set! vec x (logior old bit))
+        (when (= old 0)
+          (when (or (< (vector-ref xmin band) 0) (< x (vector-ref xmin band)))
+            (vector-set! xmin band x))
+          (when (> x (vector-ref xmax band)) (vector-set! xmax band x))))
+      (if (and (= x x2) (= y y2))
+        bands
+        (let* ((e2 (* 2 err))
+               (err2 (if (>= e2 (- dy)) (- err dy) err))
+               (nx (if (>= e2 (- dy)) (+ x sx) x))
+               (err3 (if (<= e2 dx) (+ err2 dx) err2))
+               (ny (if (<= e2 dx) (+ y sy) y)))
+          (loop nx ny err3))))))
+
+(defun canvas-plot-band-line-clipped (bands xmin xmax cols rows x1 y1 x2 y2)
+  "Plot a Bresenham line that may leave the grid, skipping outside dots."
+  (let* ((dx (abs (- x2 x1)))
+         (dy (abs (- y2 y1)))
+         (sx (if (< x1 x2) 1 -1))
+         (sy (if (< y1 y2) 1 -1))
+         (err (- dx dy)))
+    (let loop ((x x1)
+               (y y1)
+               (err err))
+      (let* ((row (- rows 1 y)))
+        (when (and (>= row 0) (< row rows) (>= x 0) (< x cols))
+          (let* ((band (quotient row 6))
+                 (bit (ash 1 (remainder row 6)))
+                 (vec (vector-ref bands band))
+                 (old (vector-ref vec x)))
+            (vector-set! vec x (logior old bit))
+            (when (= old 0)
+              (when
+                (or (< (vector-ref xmin band) 0) (< x (vector-ref xmin band)))
+                (vector-set! xmin band x))
+              (when (> x (vector-ref xmax band)) (vector-set! xmax band x))))))
+      (if (and (= x x2) (= y y2))
+        bands
+        (let* ((e2 (* 2 err))
+               (err2 (if (>= e2 (- dy)) (- err dy) err))
+               (nx (if (>= e2 (- dy)) (+ x sx) x))
+               (err3 (if (<= e2 dx) (+ err2 dx) err2))
+               (ny (if (<= e2 dx) (+ y sy) y)))
+          (loop nx ny err3))))))
+
+(defun canvas-band-range (rows y1 y2)
+  "Return (LO . HI), the inclusive band range a line between dot Y1 and Y2
+   can touch, clamped to a ROWS-high grid. HI < LO when it is off-grid.
+   Used to copy just the bands a new segment or the marker touches."
+  (let* ((lo-row (min (- rows 1 y1) (- rows 1 y2)))
+         (hi-row (max (- rows 1 y1) (- rows 1 y2)))
+         (lo (max 0 (quotient lo-row 6)))
+         (hi (min (- (quotient (+ rows 5) 6) 1) (quotient hi-row 6))))
+    (cons lo hi)))
 
 ;; ---------------------------------------------------------------------------
 ;; Braille rendering: 2x4 dots per character cell (U+2800 block)

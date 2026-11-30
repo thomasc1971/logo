@@ -51,7 +51,7 @@ LISP_FMT ?= $(firstword $(wildcard \
   /usr/local/share/ditty/lisp/lisp-fmt.lisp \
   /usr/share/ditty/lisp/lisp-fmt.lisp))
 
-.PHONY: check run format format-check clean help
+.PHONY: check bench-sixel run format format-check clean help
 
 check: ## Run the test suite
 	@for t in $(TESTS); do \
@@ -59,6 +59,9 @@ check: ## Run the test suite
 		DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) "$$t" || exit 1; \
 	done
 	@echo "All tests passed."
+
+bench-sixel: ## Time the sixel render path headlessly (not part of check)
+	@DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) tests/bench-sixel.lisp
 
 run: ## Run an example: make run EXAMPLE=examples/star.logo [DIALECT=mikro]
 	@DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) logo-main.lisp -- $(if $(DIALECT),--dialect $(DIALECT),) $(EXAMPLE)

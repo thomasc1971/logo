@@ -31,22 +31,22 @@ Tapestry view/graphics overlay — all thin.
 
 ## Module map
 
-| File                          | Role                                                                                                        |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `lisp/logo.lisp`              | Entry point. Defines the `logo` package, loads modules in order (Tapestry pattern), exports the public API. |
-| `lisp/logo/math.lisp`         | `logo-pi`, degree↔radian conversion, heading wrap. Numerics come from Ditty (see below).                    |
-| `lisp/logo/canvas.lisp`       | Segment-list canvas, Bresenham rasterizer, Braille renderer. Zero terminal knowledge.                       |
-| `lisp/logo/turtle.lisp`       | Turtle state as an alist; every op returns a new state.                                                     |
-| `lisp/logo/primitives.lisp`   | Two registries: commands `(turtle args) -> turtle'`, queries `(turtle args) -> value`.                      |
-| `lisp/logo/parser.lisp`       | English tokenizer + two-pass parser (scan `TO` arities, then arity-driven descent).                         |
-| `lisp/logo/mikro.lisp`        | Mikro front end: line-aware tokenizer, infix expressions, block forms, procedure compiler.                  |
-| `lisp/logo/interpreter.lisp`  | State-threading evaluator; `OUTPUT`/`STOP` as explicit signal values; procedure source store.               |
-| `lisp/logo/repl.lisp`         | Headless one-line evaluation shared by the TUI and tests; dialect dispatch and output diffing.              |
-| `lisp/logo/editor.lisp`       | Headless 21-line procedure-editor buffer and cursor/line operations; no Tapestry or terminal dependency.    |
-| `lisp/logo/command-line.lisp` | Headless command-line buffer (text + cursor) and the manual §3 editing operations; no Tapestry dependency.  |
-| `lisp/logo/graphics.lisp`     | Capability helpers over Ditty's `terminal` alist, canvas + sixel encoders.                                  |
-| `lisp/logo/tui.lisp`          | Tapestry Elm app: model/update/view, graphics overlay, key mapping, editor view.                            |
-| `logo-main.lisp`              | CLI dispatch on `*command-line-args*` (TUI / file / `-e`, `--dialect`).                                     |
+| File                          | Role                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `lisp/logo.lisp`              | Entry point. Defines the `logo` package, loads modules in order (Tapestry pattern), exports the public API.                            |
+| `lisp/logo/math.lisp`         | `logo-pi`, degree↔radian conversion, heading wrap. Numerics come from Ditty (see below).                                               |
+| `lisp/logo/canvas.lisp`       | Segment-list canvas, Bresenham rasterizers (dot grid for Braille, six-row bands for sixel), Braille renderer. Zero terminal knowledge. |
+| `lisp/logo/turtle.lisp`       | Turtle state as an alist; every op returns a new state.                                                                                |
+| `lisp/logo/primitives.lisp`   | Two registries: commands `(turtle args) -> turtle'`, queries `(turtle args) -> value`.                                                 |
+| `lisp/logo/parser.lisp`       | English tokenizer + two-pass parser (scan `TO` arities, then arity-driven descent).                                                    |
+| `lisp/logo/mikro.lisp`        | Mikro front end: line-aware tokenizer, infix expressions, block forms, procedure compiler.                                             |
+| `lisp/logo/interpreter.lisp`  | State-threading evaluator; `OUTPUT`/`STOP` as explicit signal values; procedure source store.                                          |
+| `lisp/logo/repl.lisp`         | Headless one-line evaluation shared by the TUI and tests; dialect dispatch and output diffing.                                         |
+| `lisp/logo/editor.lisp`       | Headless 21-line procedure-editor buffer and cursor/line operations; no Tapestry or terminal dependency.                               |
+| `lisp/logo/command-line.lisp` | Headless command-line buffer (text + cursor) and the manual §3 editing operations; no Tapestry dependency.                             |
+| `lisp/logo/graphics.lisp`     | Capability helpers over Ditty's `terminal` alist, canvas + sixel encoders.                                                             |
+| `lisp/logo/tui.lisp`          | Tapestry Elm app: model/update/view, graphics overlay, key mapping, editor view.                                                       |
+| `logo-main.lisp`              | CLI dispatch on `*command-line-args*` (TUI / file / `-e`, `--dialect`).                                                                |
 
 ## Key design decisions
 
@@ -183,7 +183,16 @@ and Lottie (APC). Logo's backends:
   documented gotcha). Bands are separated by `-` (graphics newline);
   `$` is a carriage return within one band and would stack the picture.
   The TUI sizes the bitmap from the reported cell size and the drawing
-  area, and memoizes the encoder on the immutable canvas. Detected by
+  area. The encoder rasterizes straight into six-row band columns (one
+  small integer per column, sixel's own bit order) instead of a dot
+  grid, and walks each band only from its first to its last used column,
+  so blank margins cost nothing. A second one-entry cache keeps that
+  band raster: since `canvas-add-segment` prepends and shares the
+  segment-list tail, a canvas that only adds drawing is extended by
+  plotting just the new segments and copying only the bands they touch;
+  the turtle marker is overlaid on a copy, so the cached raster stays
+  canvas-only. The final bytes are still memoized on the immutable
+  canvas, which makes typing free. Detected by
   Ditty's capability probe (DA1 `4`), with `PORTTY=1` (set by portty's
   PTY layer) as the environment fallback.
 - **kitty / iterm2** — planned. Ditty 0.8's `base64-encode` covers
