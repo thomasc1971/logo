@@ -55,6 +55,20 @@
                (concat name " renders 10 lines")))))
         (loop (cdr rest))))))
 
+;; The roof belongs on top of the square, and the whole house must fit
+;; inside the 200x200 canvas. SQUARE leaves the turtle at the
+;; bottom-left corner, so the example moves to the top-left corner
+;; before drawing it (regression: the triangle was drawn inside the
+;; square, and an uncentred house ran off the top of the canvas).
+(let* ((state (logo-run-file (concat *test-dir* "../examples/house.logo")))
+       (bounds (canvas-bounds (turtle-canvas (logo-interp-turtle state)))))
+  (assert-true
+   (and (>= (list-ref bounds 0) -100) (<= (list-ref bounds 2) 100)
+        (>= (list-ref bounds 1) -100) (<= (list-ref bounds 3) 100))
+   "house.logo fits the 200x200 canvas")
+  (assert-true (> (list-ref bounds 3) (+ (list-ref bounds 1) 80))
+   "house.logo roof sits above the square"))
+
 ;; Headless REPL evaluation: logo-repl-eval returns state + transcript lines
 (let* ((state (logo-interp-make 200 200))
        (result (logo-repl-eval state "FD 10 PRINT \"hi\"")))

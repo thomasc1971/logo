@@ -3,7 +3,14 @@ TO SQUARE :S
   REPEAT 4 [FD :S RT 90]
 END
 
+\ centre the 80-wide, 120-high house in the 200x200 canvas
+PU
+SETX -40
+SETY -60
+PD
+
 SQUARE 80
+FD 80
 RT 45
 FD 57
 RT 90
