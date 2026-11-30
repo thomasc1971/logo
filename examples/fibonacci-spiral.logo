@@ -1,0 +1,21 @@
+begynd bue radius
+   gentag 9
+      frem 11*radius/63
+      højre 10
+   hertil
+slut
+
+begynd fibspiral a b antal
+   hvis antal>0
+      bue a
+      fibspiral b a+b antal-1
+   sluthvis
+slut
+
+start
+løft
+sætxy -35 -29
+tegn
+fibspiral 2 2 10
+løft
+sætning fibonacci spiral

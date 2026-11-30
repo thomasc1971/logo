@@ -57,9 +57,10 @@ DITTY_LISP_PATH="$PWD/lisp" ditty tests/test-parser.lisp
   `canvas->braille-lines`, and for the TUI via the model functions
   (`logo-model-make`, `logo-tui-update`, `logo-tui-view`) — never via
   `app-run`.
-- New example programs in `examples/` are picked up automatically by
-  `tests/test-examples.lisp` (they must draw segments and print a
-  transcript).
+- New example programs in `examples/` are registered in
+  `tests/test-examples.lisp` with their dialect (they must draw segments
+  and print a transcript). Mikro-Logo examples run through the `mikro`
+  front end, English ones through `logo`.
 - The TUI needs a Tapestry with `:graphics` overlay support. If it is a
   sibling checkout rather than installed, point Ditty at both trees:
   `DITTY_LISP_PATH="$PWD/lisp:/path/to/tapestry/lisp" make check`.

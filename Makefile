@@ -4,7 +4,7 @@
 # to compile. The Makefile only runs tests, examples, and formatting.
 #
 #   make check         run the test suite
-#   make run           run an example (EXAMPLE=examples/star.logo)
+#   make run           run an example (EXAMPLE=..., optional DIALECT=mikro)
 #   make format        format all sources in place (per-type formatters)
 #   make format-check  verify all sources are formatter-clean (no changes)
 #   make clean         remove test/output artefacts
@@ -60,8 +60,8 @@ check: ## Run the test suite
 	done
 	@echo "All tests passed."
 
-run: ## Run an example: make run EXAMPLE=examples/star.logo
-	@DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) logo-main.lisp -- $(EXAMPLE)
+run: ## Run an example: make run EXAMPLE=examples/star.logo [DIALECT=mikro]
+	@DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) logo-main.lisp -- $(if $(DIALECT),--dialect $(DIALECT),) $(EXAMPLE)
 
 tui: ## Launch the interactive TUI
 	@DITTY_LISP_PATH="$(LISP_PATH)" $(DITTY) logo-main.lisp

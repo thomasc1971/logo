@@ -57,6 +57,7 @@ Ditty's library search path (XDG data dirs, `DITTY_LISP_PATH`) then resolves
 bin/logo                              # interactive TUI
 bin/logo --mikro                      # RC759 Mikro-Logo mode
 bin/logo examples/star.logo           # run a program, print the picture
+bin/logo --mikro examples/fibonacci-spiral.logo   # Mikro-Logo program
 bin/logo -e 'REPEAT 4 [FD 80 RT 90]'  # one-liner
 bin/logo --backend sixel examples/star.logo   # sixel bitmap (portty)
 bin/logo --help
@@ -151,7 +152,7 @@ lisp/logo/
   editor.lisp         headless 21-line procedure-editor buffer
   graphics.lisp       capability detection, canvas + sixel backends
   tui.lisp            Tapestry Elm application
-examples/*.logo       square, house, spiral, star, circle
+examples/*.logo       square, house, spiral, star, circle, fibonacci-spiral
 tests/test-*.lisp     headless test suites (make check)
 docs/                 LANGUAGE, UPSTREAM, ROADMAP, Mikro-Logo manual
 emacs/logo-mode.el    Emacs major mode (font-lock)

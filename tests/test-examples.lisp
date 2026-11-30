@@ -22,24 +22,37 @@
 (defun assert-true (actual description)
   (assert-equal #t (if actual #t #f) description))
 
-;; Every example file parses, runs, draws segments, and prints its
-;; "<name> done" transcript line.
+;; Every example file parses, runs, draws segments, and prints a
+;; transcript line. Each entry is (FILE DIALECT): the Mikro-Logo
+;; example needs the Danish front end, the rest are English.
 (let ((examples
-       '("square.logo" "house.logo" "spiral.logo" "star.logo" "circle.logo")))
+       (list (list "square.logo" 'logo)
+        (list "house.logo" 'logo) (list "spiral.logo" 'logo)
+        (list "star.logo" 'logo) (list "circle.logo" 'logo)
+        (list "fibonacci-spiral.logo" 'mikro))))
   (let loop ((rest examples))
     (if (null? rest)
       nil
-      (let* ((name (car rest))
+      (let* ((entry (car rest))
+             (name (car entry))
+             (dialect (cadr entry))
              (path (concat *test-dir* "../examples/" name))
-             (state (logo-run-file path))
-             (turtle (logo-interp-turtle state))
-             (segs (canvas-segments (turtle-canvas turtle)))
-             (output (turtle-output turtle)))
-        (assert-true (> (length segs) 0) (concat name " draws segments"))
-        (assert-true (> (length output) 0) (concat name " prints transcript"))
-        ;; Rendering the picture must not error
-        (let ((lines (canvas->braille-lines (turtle-canvas turtle) 40 10)))
-          (assert-equal 10 (length lines) (concat name " renders 10 lines")))
+             (state (logo-run-file path nil nil dialect)))
+        (if (error? state)
+          (progn
+            (format #t "FAIL: ~a did not run: ~a~%" name
+             (error-message state))
+            (set! failed (+ failed 1)))
+          (let* ((turtle (logo-interp-turtle state))
+                 (segs (canvas-segments (turtle-canvas turtle)))
+                 (output (turtle-output turtle)))
+            (assert-true (> (length segs) 0) (concat name " draws segments"))
+            (assert-true (> (length output) 0)
+             (concat name " prints transcript"))
+            ;; Rendering the picture must not error
+            (let ((lines (canvas->braille-lines (turtle-canvas turtle) 40 10)))
+              (assert-equal 10 (length lines)
+               (concat name " renders 10 lines")))))
         (loop (cdr rest))))))
 
 ;; Headless REPL evaluation: logo-repl-eval returns state + transcript lines

@@ -267,7 +267,8 @@ primitive is planned.
 ## Examples
 
 See `examples/`: `square.logo`, `house.logo`, `spiral.logo`,
-`star.logo`, `circle.logo`.
+`star.logo`, `circle.logo`, and `fibonacci-spiral.logo` (Mikro-Logo;
+run it with `logo --mikro`).
 
 ## Not yet implemented (planned)
 
