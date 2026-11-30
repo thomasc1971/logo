@@ -71,6 +71,8 @@ The original PDF is a scan of a Danish manual; fall back to
 - `docs/manual/` — machine-readable transcription of the Mikro-Logo
   manual: Markdown source with printed-page markers, scanned figures,
   generated HTML/PDF, and the `build.py` rebuild script.
+- `docs/PROBING.md` — how to run the original Mikro-Logo under PCE when
+  the manual leaves an edge case open.
 - `docs/PICCOLINE_Mikro-Logo_Brugervejledning_apr1985.pdf` — original
   scanned Mikro-Logo specification.
 - `CONTRIBUTING.md` — development setup, formatting, PR rules.

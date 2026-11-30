@@ -154,7 +154,7 @@ lisp/logo/
   tui.lisp            Tapestry Elm application
 examples/*.logo       square, house, spiral, star, circle, fibonacci-spiral
 tests/test-*.lisp     headless test suites (make check)
-docs/                 LANGUAGE, UPSTREAM, ROADMAP, Mikro-Logo manual
+docs/                 LANGUAGE, UPSTREAM, ROADMAP, PROBING, Mikro-Logo manual
 emacs/logo-mode.el    Emacs major mode (font-lock)
 ```
 

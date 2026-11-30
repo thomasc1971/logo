@@ -606,11 +606,12 @@
        (m11 (tui-key m10 "C-s")))
   (assert-equal nil (logo-model-editor m11)
    "failed compile returns to the command line")
-  (assert-equal "Navn eller tal mangler" (logo-model-message m11)
-   "failed compile reports in the message line")
+  (assert-equal "Navn eller tal mangler i polygon : frem"
+   (logo-model-message m11)
+   "failed compile reports in the message line with procedure and line")
   (assert-true
    (string-contains? (car (logo-tui-view m11 (cons 25 80)))
-    "Navn eller tal mangler")
+    "Navn eller tal mangler i polygon : frem")
    "the failed compile message is in the top message line")
   (assert-true (not (null? (logo-interp-blocked (logo-model-state m11))))
    "failed compile blocks procedure execution")
@@ -623,7 +624,8 @@
     (assert-equal 0 (length (canvas-segments (turtle-canvas turtle)))
      "blocked procedures do not run")
     (assert-true
-     (member "Fejl: Navn eller tal mangler" (logo-model-transcript m12))
+     (member "Fejl: Navn eller tal mangler i polygon : frem"
+      (logo-model-transcript m12))
      "blocked execution reports the compile error"))
   (let* ((m12 (tui-enter (logo-model-with-input m11 "") "ret polygon"))
          (editor (logo-model-editor m12)))

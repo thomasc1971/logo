@@ -77,6 +77,12 @@ syntax into the shared AST; the English dialect is unchanged.
   starting with a letter, automatic `SLUT`, automatic three-space
   indentation, compile errors in the top message line, draft retention,
   and no procedure execution until the error is fixed.
+- **Done:** A4 compiles only the first procedure on the page; the first
+  top-level `SLUT` ends it and trailing lines are ignored. Verified
+  against the RC759 binary; see [PROBING.md](PROBING.md).
+- **Done:** procedure translation errors print the original's
+  `message i procedure : line` context (manual E.2.1), e.g.
+  `Fejl i løkke i z : slut`.
 - **Done:** source retention and canonical `RET` round-trip for
   editor-defined procedures.
 - **Done:** Piccoline screen model: top message line, drawing area,

@@ -182,7 +182,7 @@
           ((eq? (car tok) ':semicolon)
            (if (eq? mode 'command-line)
              (loop (+ i 1))
-             (error "Kun een sætning pr. linie")))
+             (logo-mikro-parse-error vec i "Kun een sætning pr. linie")))
           (#t i))))))
 
 (defun logo-mikro-expect-line-end (vec i end mode)
@@ -195,10 +195,11 @@
         ((eq? (car tok) ':semicolon)
          (if (eq? mode 'command-line)
            (+ i 1)
-           (error "Kun een sætning pr. linie")))
+           (logo-mikro-parse-error vec i "Kun een sætning pr. linie")))
         (#t
-         (error
-          (format nil "Mere end eet udtryk: ~a" (logo-mikro-token-text tok))))))))
+         (logo-mikro-parse-error vec i
+          (format nil "Mere end eet udtryk: ~a"
+           (logo-mikro-token-text tok))))))))
 
 (defun logo-mikro-token-text (tok)
   (cond
@@ -207,6 +208,26 @@
     ((eq? (car tok) ':op) (cadr tok))
     ((eq? (car tok) ':sign) (cadr tok))
     (#t (format nil "~a" tok))))
+
+;; The parser reports a line number through this side channel so the editor
+;; compiler can reproduce the RC759's "message i procedure : line" format.
+;; It is reset by every LOGO-MIKRO-PARSE call; the parser is single-threaded.
+(define *logo-mikro-error-line* nil)
+
+(defun logo-mikro-token-line (vec i)
+  "Return the 1-based source line at token index I in VEC."
+  (let loop ((k 0)
+             (line 1))
+    (if (or (>= k i) (>= k (length vec)))
+      line
+      (if (eq? (car (vector-ref vec k)) ':newline)
+        (loop (+ k 1) (+ line 1))
+        (loop (+ k 1) line)))))
+
+(defun logo-mikro-parse-error (vec i message)
+  "Record the source line at VEC[I] and raise MESSAGE."
+  (set! *logo-mikro-error-line* (logo-mikro-token-line vec i))
+  (error message))
 
 ;; ---------------------------------------------------------------------------
 ;; Pass 1: collect BEGYND procedure arities
@@ -249,12 +270,12 @@
 (defun logo-mikro-parse-primary (vec i end)
   "Parse a primary expression at VEC[I]. Returns (EXPR . NEXT-INDEX)."
   (if (>= i end)
-    (error "Navn eller tal mangler")
+    (logo-mikro-parse-error vec i "Navn eller tal mangler")
     (let* ((tok (vector-ref vec i)))
       (cond
         ((or (eq? (car tok) ':newline) (eq? (car tok) ':semicolon)
              (eq? (car tok) ':rparen))
-         (error "Navn eller tal mangler"))
+         (logo-mikro-parse-error vec i "Navn eller tal mangler"))
         ((eq? (car tok) ':num) (cons (cadr tok) (+ i 1)))
         ((eq? (car tok) ':string)
          (cons (list ':string (cadr tok)) (+ i 1)))
@@ -271,8 +292,10 @@
                    (if (equal? name "TLF")
                      (cons (list ':call "RANDOM" (list (car arg)))
                       (+ (cdr arg) 1))
-                     (error (format nil "Ukendt funktion: ~a" name)))
-                   (error "Højre-parentes mangler"))))
+                     (logo-mikro-parse-error vec i
+                      (format nil "Ukendt funktion: ~a" name)))
+                   (logo-mikro-parse-error vec i
+                    "Højre-parentes mangler"))))
              (cons (list ':mikro-var name) (+ i 1)))))
         ((eq? (car tok) ':lparen)
          (let* ((inner (logo-mikro-parse-expr vec (+ i 1) end)))
@@ -282,7 +305,8 @@
                (and (< (cdr inner) end)
                     (eq? (car (vector-ref vec (cdr inner))) ':rparen))
                (cons (car inner) (+ (cdr inner) 1))
-               (error "Højre-parentes mangler")))))
+               (logo-mikro-parse-error vec i
+                "Højre-parentes mangler")))))
         ((logo-mikro-sign? tok "+")
          (logo-mikro-parse-primary vec (+ i 1) end))
         ((logo-mikro-sign? tok "-")
@@ -291,7 +315,7 @@
              inner
              (cons (list ':call "MIKRO-NEG" (list (car inner))) (cdr inner)))))
         (#t
-         (error
+         (logo-mikro-parse-error vec i
           (format nil "Navn eller tal forventet, ikke ~a"
            (logo-mikro-token-text tok))))))))
 
@@ -389,7 +413,7 @@
                        (eq? (car (vector-ref vec (cdr right))) ':op)
                        (logo-mikro-relation-primitive
                         (cadr (vector-ref vec (cdr right)))))
-                  (error "Fejl i udtryk")
+                  (logo-mikro-parse-error vec (cdr right) "Fejl i udtryk")
                   (cons
                    (list ':call prim (list (car left) (car right)))
                    (cdr right)))))))))))
@@ -407,7 +431,7 @@
              (body nil))
     (let* ((i (logo-mikro-skip-blank vec i end mode)))
       (if (>= i end)
-        (error "For mange linier")
+        (logo-mikro-parse-error vec i "For mange linier")
         (let* ((tok (vector-ref vec i)))
           (if (logo-mikro-stop-word? tok stops)
             (cons (reverse body) i)
@@ -531,7 +555,9 @@
             (logo-mikro-expect-line-end vec (+ i 1) end mode)))
           ((not (null? alias))
            (logo-mikro-parse-call vec i end (car alias) (cdr alias) mode))
-          (#t (error (format nil "Hvad betyder ~a?" name))))))))
+          (#t
+           (logo-mikro-parse-error vec i
+            (format nil "Hvad betyder ~a?" name))))))))
 
 (defun logo-mikro-parse-call (vec i end name arity mode)
   "Parse a command call to NAME with ARITY arguments at VEC[I]."
@@ -542,7 +568,7 @@
       (let* ((next (logo-mikro-expect-line-end vec k end mode)))
         (cons (cons 'cmd (cons name (reverse args))) next))
       (if (>= k end)
-        (error "Navn eller tal mangler")
+        (logo-mikro-parse-error vec k "Navn eller tal mangler")
         (let* ((parsed (logo-mikro-parse-expr vec k end)))
           (if (error? parsed)
             parsed
@@ -552,7 +578,7 @@
   "Parse one Mikro statement at VEC[I]. Returns (INSTRUCTION . NEXT-INDEX)."
   (let* ((tok (vector-ref vec i)))
     (if (not (logo-mikro-word-token? tok))
-      (error
+      (logo-mikro-parse-error vec i
        (format nil "Navn eller tal forventet, ikke ~a"
         (logo-mikro-token-text tok)))
       (let* ((name (cadr tok)))
@@ -582,10 +608,10 @@
                     (next
                      (logo-mikro-expect-line-end vec (+ i 2) end mode)))
                (cons (list 'cmd "PRINT" (list ':string text)) next))
-             (error "Navn eller tal mangler")))
+             (logo-mikro-parse-error vec i "Navn eller tal mangler")))
           ((equal? name "HVOR")
            (if (>= (+ i 3) end)
-             (error "Navn eller tal mangler")
+             (logo-mikro-parse-error vec i "Navn eller tal mangler")
              (logo-mikro-parse-hvor vec i end mode)))
           (#t (logo-mikro-parse-simple vec i end procs mode)))))))
 
@@ -600,7 +626,7 @@
       (let* ((next
               (logo-mikro-expect-line-end vec (+ i 4) end mode)))
         (cons (list 'hvor (cadr a) (cadr b) (cadr c)) next))
-      (error "X er ikke et navn"))))
+      (logo-mikro-parse-error vec i "X er ikke et navn"))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
@@ -622,6 +648,7 @@
    KNOWN-PROCS is an optional NAME -> arity hash from the interpreter, so a
    line can call procedures defined by earlier submissions.
    Returns a list of instructions, or an error object."
+  (set! *logo-mikro-error-line* nil)
   (let* ((result
           (condition-case err
             (let* ((tokens (logo-mikro-tokenize source))
@@ -673,16 +700,17 @@
     (if (null? words) "" (logo-upcase (car words)))))
 
 (defun logo-mikro-indent-body (body)
-  "Return BODY with three-space indentation per nesting level.
+  "Return (ok INDENTED-LINES) or (error MESSAGE LINE).
    The procedure body starts one level in; SLUT itself is appended by the
-   compiler at column zero. Returns (INDENTED-LINES . LEVEL) or an error."
+   compiler at column zero. LINE is the source line that revealed the
+   imbalance, or the implicit SLUT at the end of the page."
   (let loop ((rest body)
              (level 1)
              (out nil))
     (if (null? rest)
       (if (= level 1)
-        (cons (reverse out) 1)
-        (error "Fejl i løkke"))
+        (list 'ok (reverse out))
+        (list 'error "Fejl i løkke" "slut"))
       (let* ((raw (car rest))
              (line (string-trim raw))
              (first (logo-mikro-first-word line))
@@ -690,7 +718,7 @@
               (member first (list "SLUT" "HERTIL" "SLUTHVIS" "ELLERS")))
              (level2 (if dedent? (- level 1) level)))
         (if (< level2 0)
-          (error "Fejl i løkke")
+          (list 'error "Fejl i løkke" line)
           (let* ((indented (concat (make-string (* 3 level2) #\space) line))
                  (level3
                   (if (member first (list "HVIS" "GENTAG" "ELLERS"))
@@ -698,12 +726,39 @@
                     level2)))
             (loop (cdr rest) level3 (cons indented out))))))))
 
+(defun logo-mikro-first-procedure (body)
+  "Return (ok STATEMENTS SLUT-LINE) or (error MESSAGE LINE).
+   The RC759 A4 compiler stops at the first top-level SLUT and silently
+   ignores the rest of the page. A SLUT met inside an open GENTAG/HVIS is
+   an unclosed-loop error, reported at that SLUT line."
+  (let loop ((rest body)
+             (level 0)
+             (statements nil))
+    (if (null? rest)
+      (if (> level 0)
+        (list 'error "Fejl i løkke" "slut")
+        (list 'ok (reverse statements) nil))
+      (let* ((line (string-trim (car rest)))
+             (first (logo-mikro-first-word line)))
+        (cond
+          ((equal? first "SLUT")
+           (if (> level 0)
+             (list 'error "Fejl i løkke" line)
+             (list 'ok (reverse statements) line)))
+          ((or (equal? first "GENTAG") (equal? first "HVIS"))
+           (loop (cdr rest) (+ level 1) (cons line statements)))
+          ((or (equal? first "HERTIL") (equal? first "SLUTHVIS"))
+           (loop (cdr rest) (if (> level 0) (- level 1) level)
+            (cons line statements)))
+          (#t (loop (cdr rest) level (cons line statements))))))))
+
 (defun logo-mikro-compile-lines (lines &optional known-procs)
-  "Compile editor LINES as one Mikro procedure.
+  "Compile the first Mikro procedure on editor LINES.
    KNOWN-PROCS is an optional NAME -> arity hash for calls to existing
    procedures. Returns (ok NAME PARAMS BODY CANONICAL-LINES) or
    (error MESSAGE). Compile failures are ordinary tagged values, not
-   Ditty errors."
+   Ditty errors. Trailing lines after the first top-level SLUT are
+   ignored, as on the RC759."
   (let* ((result
           (condition-case err (logo-mikro-compile-lines-1 lines known-procs)
             (error err))))
@@ -712,10 +767,14 @@
       result)))
 
 (defun logo-mikro-header-parts (trimmed)
-  "Split TRIMMED into (ok NAME PARAMS BODY) or (error MESSAGE)."
+  "Split TRIMMED into (ok NAME PARAMS BODY) or (error MESSAGE [NAME LINE]).
+   NAME and LINE are present when the original editor adds its
+   `MESSAGE i PROCEDURE : LINE` context; a bad BEGYND header has no name
+   to report."
   (if (null? trimmed)
     (list 'error "Fejl i begynd")
-    (let* ((header (logo-mikro-words (car trimmed)))
+    (let* ((header-line (string-trim (car trimmed)))
+           (header (logo-mikro-words header-line))
            (body (cdr trimmed)))
       (cond
         ((or (null? header) (not (equal? (logo-upcase (car header)) "BEGYND")))
@@ -726,62 +785,87 @@
                 (params (cddr header)))
            (cond
              ((not (logo-mikro-name? name))
-              (list 'error (format nil "~a skal starte med et bogstav" name)))
-             ((> (length params) 6) (list 'error "Højst 6 parametre"))
+              (list 'error (format nil "~a skal starte med et bogstav" name)
+               name header-line))
+             ((> (length params) 6)
+              (list 'error "Højst 6 parametre" name header-line))
              ((not (all? logo-mikro-name? params))
-              (list 'error "En formel parameter skal starte med et bogstav"))
+              (list 'error "En formel parameter skal starte med et bogstav"
+               name header-line))
              (#t (list 'ok name params body)))))))))
 
+(defun logo-mikro-canonical-line (canonical line)
+  "Return trimmed CANONICAL line LINE (1-based), or nil."
+  (if (null? line)
+    nil
+    (let* ((n (min (max line 1) (length canonical))))
+      (string-trim (list-ref canonical (- n 1))))))
+
+(defun logo-mikro-error-text (message name line)
+  "Append the RC759 procedure and source-line context to MESSAGE.
+   The original editor shows `MESSAGE i PROCEDURE : LINE` for translation
+   errors (manual E.2.1); header and line-limit errors remain bare."
+  (if (or (null? name) (null? line) (equal? line ""))
+    message
+    (concat message " i " name " : " line)))
+
 (defun logo-mikro-canonical-lines (name params statements)
-  "Return (ok CANONICAL-LINES) or (error MESSAGE) for a procedure."
+  "Return (ok CANONICAL-LINES) or (error MESSAGE LINE) for a procedure."
   (let* ((indented (logo-mikro-indent-body statements)))
-    (if (error? indented)
-      (list 'error (error-message indented))
+    (if (eq? (car indented) 'error)
+      indented
       (list 'ok
        (append
         (list
          (concat "begynd " name
           (if (null? params) "" (concat " " (join params " ")))))
-        (car indented) (list "slut"))))))
+        (cadr indented) (list "slut"))))))
 
 (defun logo-mikro-compile-lines-1 (lines known-procs)
   "Worker for LOGO-MIKRO-COMPILE-LINES."
   (let* ((trimmed (logo-mikro-trim-trailing-blanks lines)))
     (let* ((header (logo-mikro-header-parts trimmed)))
       (if (eq? (car header) 'error)
-        header
+        (if (>= (length header) 4)
+          (list 'error
+           (logo-mikro-error-text (cadr header) (caddr header)
+            (cadddr header)))
+          header)
         (let* ((name (cadr header))
                (params (caddr header))
                (body (cadddr header))
                (body-trimmed (logo-mikro-trim-trailing-blanks body))
-               (last
-                (if (null? body-trimmed)
-                  ""
-                  (logo-mikro-first-word (car (reverse body-trimmed)))))
-               (has-slut (equal? last "SLUT"))
-               (statements
-                (if has-slut
-                  (reverse (cdr (reverse body-trimmed)))
-                  body-trimmed)))
-          (cond
-            ((and (not has-slut) (> (length statements) 19))
-             (list 'error "For mange linier"))
-            ((and has-slut (> (+ 1 (length statements) 1) 21))
-             (list 'error "For mange linier"))
-            (#t
-             (let* ((canonical
-                     (logo-mikro-canonical-lines name params statements)))
-               (if (eq? (car canonical) 'error)
-                 canonical
-                 (let* ((source (join (cadr canonical) "\n"))
-                        (parsed
-                         (logo-mikro-parse source 'procedure known-procs)))
-                   (if (error? parsed)
-                     (list 'error (error-message parsed))
-                     (if (and (pair? parsed) (eq? (caar parsed) 'to))
-                       (list 'ok (cadr (car parsed)) (caddr (car parsed))
-                        (cadddr (car parsed)) (cadr canonical))
-                       (list 'error "Fejl i begynd")))))))))))))
+               (first (logo-mikro-first-procedure body-trimmed)))
+          (if (eq? (car first) 'error)
+            (list 'error
+             (logo-mikro-error-text (cadr first) name (caddr first)))
+            (let* ((statements (cadr first))
+                   (slut-line (caddr first))
+                   (has-slut (not (null? slut-line))))
+              (cond
+                ((and (not has-slut) (> (length statements) 19))
+                 (list 'error "For mange linier"))
+                ((and has-slut (> (+ 1 (length statements) 1) 21))
+                 (list 'error "For mange linier"))
+                (#t
+                 (let* ((canonical
+                         (logo-mikro-canonical-lines name params statements)))
+                   (if (eq? (car canonical) 'error)
+                     (list 'error
+                      (logo-mikro-error-text (cadr canonical) name
+                       (caddr canonical)))
+                     (let* ((source (join (cadr canonical) "\n"))
+                            (parsed
+                             (logo-mikro-parse source 'procedure known-procs)))
+                       (if (error? parsed)
+                         (list 'error
+                          (logo-mikro-error-text (error-message parsed) name
+                           (logo-mikro-canonical-line (cadr canonical)
+                            *logo-mikro-error-line*)))
+                         (if (and (pair? parsed) (eq? (caar parsed) 'to))
+                           (list 'ok (cadr (car parsed)) (caddr (car parsed))
+                            (cadddr (car parsed)) (cadr canonical))
+                           (list 'error "Fejl i begynd")))))))))))))))
 
 (defun all? (pred xs)
   "Return #t if PRED is true for every element of XS."

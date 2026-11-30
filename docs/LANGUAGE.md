@@ -76,6 +76,10 @@ slut
 - At most 21 lines total: header + at most 19 statement lines + `slut`.
 - `slut` is optional when writing in the editor; A4 inserts it when
   there is room.
+- A4 compiles only the first procedure on the page. The first top-level
+  `slut` ends it, and everything after that line is ignored, including
+  another `begynd … slut`. This is the RC759 editor's behaviour, verified
+  against the original binary (see [PROBING.md](PROBING.md)).
 - The compiler stores canonical source with three spaces of indentation
   per nesting level. `RET` shows that canonical source.
 - A procedure with the same name replaces the old one on a successful
@@ -191,6 +195,17 @@ draft is kept, and no user procedure runs until the error is fixed.
 `ret name` reopens the failed draft, and `ESC` keeps the previous
 definition intact. Limits and messages follow manual §4.4.4/§5.1.1 and
 appendix E.
+
+Translation errors use the original's `message i procedure : line`
+form, for example `Fejl i løkke i z : slut`,
+`Navn eller tal mangler i q : frem`, or
+`Højst 6 parametre i x : begynd x a b c d e f g`.
+This satisfies E.2.1's requirement to print the procedure name and the
+offending sentence. `Fejl i begynd` has no valid name and remains bare;
+the line-limit message is also bare in the current implementation.
+`Fejl i løkke` means an unclosed `gentag`/`hvis`; extra definitions after
+the first top-level `slut` are not an error because they are outside
+that procedure.
 
 ## Coordinates and heading
 

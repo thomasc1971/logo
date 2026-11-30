@@ -130,9 +130,12 @@ is the adapter: it maps Tapestry key names to these operations and
 renders both buffers with an inverse-video block cursor (Tapestry hides
 the hardware cursor). The interpreter state keeps
 canonical source text in a `sources` hash, which is what `RET` reopens.
-A failed A4 stores the draft in the TUI model and sets a `blocked`
-message in interpreter state; `logo-call-procedure` refuses to run any
-user procedure until a later A4 clears it.
+A4 compiles only the first procedure on the page: the first top-level
+`slut` ends it and trailing lines are ignored, matching the RC759.
+Translation errors carry the original's `message i procedure : line`
+context. A failed A4 stores the draft in the TUI model and sets a
+`blocked` message in interpreter state; `logo-call-procedure` refuses to
+run any user procedure until a later A4 clears it.
 
 ### Canvas, not pixels, as the interchange format
 

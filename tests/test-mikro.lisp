@@ -314,8 +314,9 @@ spiral 2 90
 (define too-many-params
   (logo-mikro-compile-lines (list "begynd x a b c d e f g" "slut")))
 
-(assert-equal "Højst 6 parametre" (cadr too-many-params)
- "parameter-limit message")
+(assert-equal "Højst 6 parametre i x : begynd x a b c d e f g"
+ (cadr too-many-params)
+ "parameter-limit message uses the original's procedure/line context")
 
 (define bad-header (logo-mikro-compile-lines (list "to x" "frem 1" "slut")))
 
@@ -337,6 +338,76 @@ spiral 2 90
 
 (assert-equal 'ok (car calls-known)
  "compiler accepts calls to already-defined procedures")
+
+;; The RC759 A4 compiler stops at the first top-level SLUT and ignores
+;; everything after it. See docs/PROBING.md for the original-binary probe.
+(define first-procedure-only
+  (logo-mikro-compile-lines
+   (list "begynd x" "frem 1" "slut" "begynd y" "frem 2" "slut"
+    "start" "frem 99")))
+
+(assert-equal 'ok (car first-procedure-only)
+ "compiler ignores a second procedure after the first SLUT")
+(assert-equal "X" (cadr first-procedure-only)
+ "compiler keeps the first procedure's name")
+(assert-equal
+ '("begynd x" "   frem 1" "slut") (list-ref first-procedure-only 4)
+ "only the first procedure is canonicalised and stored")
+
+(define fibonacci-page
+  (logo-mikro-compile-lines
+   (list "begynd bue radius" "   gentag 9" "      frem 11*radius/63"
+    "      højre 10" "   hertil" "slut" "" "begynd fibspiral a b antal"
+    "   hvis antal>0" "      bue a" "      fibspiral b a+b antal-1"
+    "   sluthvis" "slut" "" "start" "løft" "sætxy -35 -29" "tegn"
+    "fibspiral 2 2 10" "løft")))
+
+(assert-equal 'ok (car fibonacci-page)
+ "the Fibonacci page compiles without an editor error")
+(assert-equal "BUE" (cadr fibonacci-page)
+ "the Fibonacci page compiles BUE as its only procedure")
+
+(assert-true
+ (not (string-contains? (join (list-ref fibonacci-page 4) "\n") "FIBSPIRAL"))
+ "the ignored second procedure is not part of BUE's canonical source")
+
+;; Trailing lines are outside the first procedure, so they do not count
+;; against its 21-line limit.
+(define trailing-lines
+  (logo-mikro-compile-lines
+   (append (list "begynd x" "slut")
+    (let loop ((n 0)
+               (out nil))
+      (if (= n 30) (reverse out) (loop (+ n 1) (cons "frem 1" out)))))))
+
+(assert-equal 'ok (car trailing-lines)
+ "trailing lines after the first SLUT do not make the procedure too long")
+
+;; Translation errors name the procedure and the offending line, as the
+;; original RC759 editor does (manual E.2.1).
+(define unclosed-loop
+  (logo-mikro-compile-lines (list "begynd z" "gentag 2" "slut")))
+
+(assert-equal "Fejl i løkke i z : slut" (cadr unclosed-loop)
+ "unclosed loop reports the procedure and SLUT line")
+
+(define missing-arg (logo-mikro-compile-lines (list "begynd q" "frem" "slut")))
+
+(assert-equal "Navn eller tal mangler i q : frem" (cadr missing-arg)
+ "missing argument reports the procedure and offending line")
+
+(define extra-expression
+  (logo-mikro-compile-lines (list "begynd q" "frem 1 venstre 90" "slut")))
+
+(assert-equal "Mere end eet udtryk: VENSTRE i q : frem 1 venstre 90"
+ (cadr extra-expression)
+ "extra expression reports the procedure and offending line")
+
+;; Command-line errors stay bare; the procedure context is editor-only.
+(define command-missing (logo-mikro-parse "frem" 'command-line))
+
+(assert-equal "Navn eller tal mangler" (error-message command-missing)
+ "command-line errors do not get editor context")
 
 ;; Command-line definitions are forbidden.
 (define command-def (logo-mikro-parse "begynd x\nfrem 1\nslut" 'command-line))

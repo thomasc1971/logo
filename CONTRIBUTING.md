@@ -21,7 +21,8 @@ Prerequisites:
   manual](docs/PICCOLINE_Mikro-Logo_Brugervejledning_apr1985.pdf), so
   that using it feels like sitting at a Piccoline. Cite the manual
   section in PRs and update the matching [ROADMAP.md](docs/ROADMAP.md)
-  item.
+  item. When the manual is ambiguous or silent, probe the original
+  binary as described in [docs/PROBING.md](docs/PROBING.md).
 - **Broader Logo** is the other track: English/UCBLogo-style support
   must remain first-class and keep growing. Never solve a Logo problem
   by narrowing the dialect to the RC759 subset.
