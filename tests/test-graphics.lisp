@@ -22,6 +22,56 @@
 (defun assert-true (actual description)
   (assert-equal #t (if actual #t #f) description))
 
+;; Minimal sixel reader for the encoder tests: find a substring, expand !N
+;; runs, and split the payload into sixel bands.
+(defun test-substring-index (needle haystack)
+  (let loop ((i 0))
+    (if (> (+ i (length needle)) (length haystack))
+      nil
+      (if (equal? (substring haystack i (+ i (length needle))) needle)
+        i
+        (loop (+ i 1))))))
+
+(defun test-sixel-body (s)
+  (let ((start (test-substring-index "100#1" s)))
+    (substring s (+ start 5) (- (length s) 2))))
+
+(defun test-sixel-expand (line)
+  (let ((out (open-output-string)))
+    (let loop ((i 0))
+      (if (>= i (length line))
+        (get-output-string out)
+        (if (char=? (string-ref line i) #\!)
+          (let parse ((j (+ i 1))
+                      (n 0)
+                      (digits #f))
+            (if (and (< j (length line)) (char-numeric? (string-ref line j)))
+              (parse (+ j 1)
+               (+ (* n 10) (- (char-code (string-ref line j)) 48))
+               #t)
+              (progn
+                (when (and digits (< j (length line)))
+                  (do ((k 0 (+ k 1))) ((>= k n))
+                    (port-write-char out (string-ref line j))))
+                (loop (+ j 1)))))
+          (progn (port-write-char out (string-ref line i)) (loop (+ i 1))))))))
+
+(defun test-sixel-band-nonblank? (line)
+  (let ((expanded (test-sixel-expand line)))
+    (let loop ((i 0))
+      (cond
+        ((>= i (length expanded)) #f)
+        ((not (char=? (string-ref expanded i) #\?)) #t)
+        (#t (loop (+ i 1)))))))
+
+(defun test-sixel-first-band (s)
+  (let loop ((bands (string-split (test-sixel-body s) "-"))
+             (i 0))
+    (cond
+      ((null? bands) nil)
+      ((test-sixel-band-nonblank? (car bands)) i)
+      (#t (loop (cdr bands) (+ i 1))))))
+
 ;; Capability detection always offers the canvas backend
 (let ((caps (logo-graphics-capabilities)))
   (assert-true (cdr (assoc 'canvas caps)) "canvas capability present")
@@ -67,6 +117,27 @@
    "sixel defines palette colour 1")
   (assert-equal "\033\\" (substring sixel (- (length sixel) 2))
    "sixel ends with ST"))
+
+;; Sixel geometry: a centred horizontal line belongs to the second band.
+;; `-' advances to the next sixel band; `$' (the old bug) did not, so every
+;; band was painted into the first 6-pixel strip.
+(let* ((c (canvas-add-segment (canvas-make 100 100) -25 0 25 0 nil))
+       (sixel (logo-render-sixel c 12 12))
+       (body (test-sixel-body sixel)))
+  (assert-equal nil (test-substring-index "$" sixel)
+   "sixel uses no graphics-carriage-return separators")
+  (assert-equal 2 (length (string-split body "-"))
+   "12 pixels are two sixel bands")
+  (assert-equal 1 (test-sixel-first-band sixel)
+   "the centred line lands in band 1, not band 0"))
+
+;; The sixel memo returns the same string for the same immutable canvas/size
+(let* ((c (canvas-add-segment (canvas-make 100 100) 0 -50 0 50 nil))
+       (a (logo-render-sixel c 12 12))
+       (b (logo-render-sixel c 12 12)))
+  (assert-true (eq? a b) "sixel output is memoized")
+  (assert-true (not (eq? a (logo-render-sixel c 12 18)))
+   "a different size re-encodes"))
 
 ;; logo-render dispatch
 (let* ((c (canvas-add-segment (canvas-make 100 100) 0 0 0 50 nil)))

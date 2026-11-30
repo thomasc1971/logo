@@ -77,7 +77,7 @@
  'logo-graphics-capabilities 'logo-graphics-backend 'logo-render
  'logo-render-sixel 'logo-graphics-capabilities-from
  'logo-graphics-backend-from 'logo-graphics-cell-size
- 'logo-graphics-pixel-size
+ 'logo-graphics-pixel-size 'logo-graphics-sixel-size
  ;; repl.lisp
  'logo-repl-eval
  ;; tui.lisp

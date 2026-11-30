@@ -71,6 +71,14 @@
    Prefers sixel (real pixels in portty), else canvas. Pure: no I/O."
   (logo-graphics-backend-from (terminal:terminal-capabilities-from-replies nil)))
 
+(defun logo-graphics-sixel-size (&optional default-w default-h)
+  "Return the terminal's pixel size (width . height) for a sixel image,
+   or (DEFAULT-W . DEFAULT-H) (480x360 when omitted) when it is unknown."
+  (let ((pixel
+         (logo-graphics-pixel-size
+          (terminal:terminal-capabilities-from-replies nil))))
+    (if pixel pixel (cons (or default-w 480) (or default-h 360)))))
+
 (defun logo-render (canvas backend cols rows &optional pixel-w pixel-h)
   "Render CANVAS with BACKEND. COLS/ROWS are character cells for canvas;
    PIXEL-W/PIXEL-H are pixels for sixel. Returns a string, or nil if the
@@ -85,40 +93,88 @@
 ;; ---------------------------------------------------------------------------
 ;; Sixel encoder
 ;; ---------------------------------------------------------------------------
+;; One-entry memo: the TUI asks for the same picture on every keystroke.
+;; Canvases are immutable values, so `eq?' on the canvas is enough.
+(define *logo-sixel-cache* nil)
+
 (defun logo-render-sixel (canvas width height)
   "Encode CANVAS as a DCS sixel string of WIDTH x HEIGHT pixels.
-   Single-color palette (index 1 = white, 0 = black background).
+   Single-color palette (index 1 = white, transparent background).
    Includes the Pan/Pad raster attributes (\"1;1;W;H) so coffer clamps
-   the image to its declared size instead of rounding up to 6-row bands."
-  (let* ((grid (canvas-rasterize canvas width height)))
-    (let* ((out ""))
-      (set! out (concat out "\033P9;1;0q")) ; DCS, sixel, no scrolling
-      (set! out
-       (concat out "\"1;1;" (number->string width) ";" (number->string height)))
-      (set! out (concat out "#1;2;100;100;100")) ; palette: 1 = white
-      (set! out (concat out "#0;2;0;0;0")) ; palette: 0 = black
-      (set! out (concat out "#1")) ; select color 1
-      (let loop ((band 0))
-        (if (>= (* band 6) height)
-          out
-          (progn
-            (set! out (concat out (logo-sixel-pad-line grid band width height)))
-            (set! out (concat out "$"))
-            (loop (+ band 1)))))
-      (concat out "\033\\")))) ; ST
-
-(defun logo-sixel-pad-line (grid band width height)
-  "Build one sixel band line: '?' for empty columns, 63+bits for set ones."
-  (let* ((line ""))
-    (do ((x 0 (+ x 1))) ((>= x width) line)
-      (let* ((bits 0))
-        (do ((r 0 (+ r 1))) ((>= r 6))
-          (let* ((y (+ (* band 6) r)))
-            (when (and (< y height) (= (vector-ref (vector-ref grid y) x) 1))
-              (set! bits (+ bits (ash 1 r))))))
-        (set! line (concat line (char->string (code-char (+ 63 bits)))))))
-    ;; Trim trailing '?' (empty sixels) for compactness.
-    (let loop ((s line))
-      (if (and (> (length s) 0) (char=? (string-ref s (- (length s) 1)) #\?))
-        (loop (substring s 0 (- (length s) 1)))
+   the image to its declared size instead of rounding up to 6-row bands.
+   Memoized on (CANVAS WIDTH HEIGHT); a canvas is immutable."
+  (let ((memo *logo-sixel-cache*))
+    (if
+      (and memo (eq? (car memo) canvas) (= (cadr memo) width)
+           (= (caddr memo) height))
+      (cadddr memo)
+      (let ((s (logo-sixel-encode canvas width height)))
+        (set! *logo-sixel-cache* (list canvas width height s))
         s))))
+
+(defun logo-sixel-encode (canvas width height)
+  "Encode CANVAS as a DCS sixel string. Internal: see `logo-render-sixel'."
+  (let* ((grid (canvas-rasterize canvas width height))
+         (out (open-output-string))
+         (bands
+          (+ (quotient height 6) (if (= 0 (modulo height 6)) 0 1))))
+    (port-write-string out "\033P9;1;0q") ; DCS, sixel, no scrolling
+    (port-write-string out "\"1;1;")
+    (port-write-string out (number->string width))
+    (port-write-string out ";")
+    (port-write-string out (number->string height))
+    (port-write-string out "#1;2;100;100;100#1") ; palette 1 = white
+    (do ((band 0 (+ band 1))) ((>= band bands))
+      (logo-sixel-write-band out grid band width height)
+      ;; Sixel bands are 6 pixels tall; `-' advances to the next one.
+      (when (< (+ band 1) bands) (port-write-string out "-")))
+    (port-write-string out "\033\\") ; ST
+    (get-output-string out)))
+
+(defun logo-sixel-write-run (out ch count)
+  "Write COUNT copies of sixel character CH to OUT, using !N run lengths."
+  (when (> count 0)
+    (if (> count 3)
+      (progn (port-write-string out "!")
+        (port-write-string out (number->string count))
+        (port-write-char out ch))
+      (do ((i 0 (+ i 1))) ((>= i count)) (port-write-char out ch)))))
+
+(defun logo-sixel-write-band (out grid band width height)
+  "Write one sixel band of GRID to OUT.
+   Trailing empty columns are dropped; blank runs inside the picture are
+   run-length encoded. All six row vectors are looked up once per band."
+  (let* ((y0 (* band 6))
+         (y1 (+ y0 1))
+         (y2 (+ y0 2))
+         (y3 (+ y0 3))
+         (y4 (+ y0 4))
+         (y5 (+ y0 5))
+         (r0 (if (< y0 height) (vector-ref grid y0) nil))
+         (r1 (if (< y1 height) (vector-ref grid y1) nil))
+         (r2 (if (< y2 height) (vector-ref grid y2) nil))
+         (r3 (if (< y3 height) (vector-ref grid y3) nil))
+         (r4 (if (< y4 height) (vector-ref grid y4) nil))
+         (r5 (if (< y5 height) (vector-ref grid y5) nil)))
+    (let loop ((x 0)
+               (blank 0)
+               (ch #f)
+               (n 0))
+      (if (>= x width)
+        (when ch (logo-sixel-write-run out ch n)) ; trailing blanks dropped
+        (let* ((bits 0))
+          (when (and r0 (= (vector-ref r0 x) 1)) (set! bits (+ bits 1)))
+          (when (and r1 (= (vector-ref r1 x) 1)) (set! bits (+ bits 2)))
+          (when (and r2 (= (vector-ref r2 x) 1)) (set! bits (+ bits 4)))
+          (when (and r3 (= (vector-ref r3 x) 1)) (set! bits (+ bits 8)))
+          (when (and r4 (= (vector-ref r4 x) 1)) (set! bits (+ bits 16)))
+          (when (and r5 (= (vector-ref r5 x) 1)) (set! bits (+ bits 32)))
+          (let ((c (code-char (+ 63 bits))))
+            (if (char=? c #\?)
+              (progn (when ch (logo-sixel-write-run out ch n))
+                (loop (+ x 1) (+ blank 1) #f 0))
+              (progn (when (> blank 0) (logo-sixel-write-run out #\? blank))
+                (if (and ch (char=? c ch))
+                  (loop (+ x 1) 0 ch (+ n 1))
+                  (progn (when ch (logo-sixel-write-run out ch n))
+                    (loop (+ x 1) 0 c 1)))))))))))
