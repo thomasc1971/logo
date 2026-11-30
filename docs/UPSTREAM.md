@@ -56,10 +56,11 @@ because `terminal-size` returns only `(rows . cols)`.
 `ws_xpixel`/`ws_ypixel`, and `nil` when they are 0 (many terminals
 report 0). Logo exposes both sizes through
 `logo-graphics-pixel-size` and `logo-graphics-cell-size`, which read
-them out of the capabilities alist (`pixel-size`, `cell-size`); the
-sixel backend still draws at its fixed 480×360. When it switches over,
-the `CSI 16 t` query stays the fallback for terminals that report no
-pixel size.
+them out of the capabilities alist (`pixel-size`, `cell-size`). The TUI
+sizes its sixel bitmap from cell size and the drawing area; headless
+`--backend sixel` uses the terminal pixel size when reported and falls
+back to 480×360. The `CSI 16 t` query remains the fallback for
+terminals that report no pixel size.
 
 ### ~~5. Graphics capability query (DA1 `4` / XTSMGRAPHICS) + reply reading~~ (landed in v0.9.0 as the event loop's `capabilities` event)
 

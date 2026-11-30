@@ -71,6 +71,10 @@
 
 (defun logo-model-command-line (m) (cdr (assoc 'input m)))
 
+(defun logo-model-caps (m) (cdr (assoc 'caps m)))
+
+(defun logo-model-backend (m) (cdr (assoc 'backend m)))
+
 (defun logo-model-input (m)
   (logo-command-line-text (logo-model-command-line m)))
 
@@ -568,7 +572,7 @@
 (defun logo-tui-status-line (model)
   "Return the English dialect's default top line."
   (let* ((turtle (logo-interp-turtle (logo-model-state model)))
-         (backend (cdr (assoc 'backend model))))
+         (backend (logo-model-backend model)))
     (format nil
      "Logo - turtle graphics   backend: ~a   turtle: (~a, ~a) heading ~a"
      backend
@@ -599,19 +603,65 @@
     0
     (min 4 (length (logo-model-transcript model)) (max 0 (- rows 3)))))
 
+(defun logo-tui-canvas-rows (model rows)
+  "Rows of the drawing area available to the canvas: ROWS minus transcript."
+  (if (<= rows 0) 0 (max 1 (- rows (logo-tui-transcript-rows model rows)))))
+
+(defun logo-tui-sixel-pixels (model cols canvas-rows)
+  "Return (PIXEL-W . PIXEL-H) for a sixel picture, or nil for Braille.
+   Sixel needs a reported cell size; without one the drawing area stays
+   Braille rather than guessing a size that could cover the UI."
+  (if
+    (or (<= cols 0) (<= canvas-rows 0)
+        (not (eq? (logo-model-backend model) 'sixel))
+        (not (null? (logo-model-editor model))))
+    nil
+    (let* ((cell (logo-graphics-cell-size (logo-model-caps model)))
+           (cw (if cell (car cell) 0))
+           (ch (if cell (cdr cell) 0)))
+      (if (or (<= cw 0) (<= ch 0))
+        nil
+        (cons (* cols cw) (* canvas-rows ch))))))
+
+(defun logo-tui-graphics (model size)
+  "Return Tapestry graphics placements for MODEL on SIZE, or nil.
+   A sixel picture is placed at the first drawing row (row 2); Tapestry
+   writes it after the text rows, and a changed or removed placement
+   forces the full repaint that clears the old picture."
+  (if (null? size)
+    nil
+    (let* ((height (car size))
+           (width (cdr size))
+           (canvas-rows (logo-tui-canvas-rows model (- height 2)))
+           (pixels (logo-tui-sixel-pixels model width canvas-rows)))
+      (if (null? pixels)
+        nil
+        (let ((canvas
+               (turtle-canvas (logo-interp-turtle (logo-model-state model)))))
+          (if (pair? (canvas-segments canvas))
+            (list
+             (list 2 1
+              (logo-render-sixel canvas (car pixels) (cdr pixels))))
+            nil))))))
+
 (defun logo-tui-drawing-lines (model width rows)
   "Render exactly ROWS drawing-area lines.
    The canvas gets every row the transcript does not need, so a taller
    terminal draws a larger picture; the English transcript sits at the
-   bottom of the area."
+   bottom of the area. With sixel the drawing rows stay blank; Tapestry's
+   graphics layer paints the picture over them."
   (if (<= rows 0)
     nil
     (let* ((transcript (logo-model-transcript model))
            (transcript-rows (logo-tui-transcript-rows model rows))
-           (canvas-rows (max 1 (- rows transcript-rows)))
+           (canvas-rows (logo-tui-canvas-rows model rows))
            (canvas
             (turtle-canvas (logo-interp-turtle (logo-model-state model))))
-           (canvas-lines (canvas->braille-lines canvas width canvas-rows))
+           (pixels (logo-tui-sixel-pixels model width canvas-rows))
+           (canvas-lines
+            (if pixels
+              (logo-tui-blank-lines canvas-rows)
+              (canvas->braille-lines canvas width canvas-rows)))
            (shown (logo-tui-tail transcript transcript-rows)))
       (append canvas-lines
        (map (lambda (line) (logo-tui-pad-line line width)) shown)))))
@@ -723,4 +773,5 @@
    the defining package's used-packages at call time."
   (require 'tapestry)
   (tapestry:app-run (logo-model-make dialect) logo-tui-update logo-tui-view nil
-   (list (cons :mouse #f) (cons :focus #f) (cons :paste #t))))
+   (list (cons :mouse #f) (cons :focus #f) (cons :paste #t)
+    (cons :graphics logo-tui-graphics))))

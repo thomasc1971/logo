@@ -11,18 +11,23 @@ How Logo is put together and why. For the language itself see
                                                           │
                                               canvas (segments) ◀─┘
                                                           │
-              ┌───────────────────┬───────────────────────┴───────────────┐
-              ▼                   ▼                                       ▼
-        Braille text        sixel encoder                          (kitty/iterm2:
-        (always works)      (DCS bitmap → portty/coffer)           planned, base64)
-              │                   │
-              ▼                   ▼
-        Tapestry TUI panes    terminal (portty, kitty, iTerm2, xterm…)
+              ┌───────────────────┴───────────────────────┐
+              ▼                                           ▼
+        Braille text                                sixel encoder
+        (always works)                              (DCS bitmap)
+              │                                           │
+              └───────────────────┬───────────────────────┘
+                                  ▼
+                    Tapestry text view + :graphics layer
+                    (kitty/iTerm2 can share the same layer)
+                                  │
+                                  ▼
+                    terminal (portty, kitty, iTerm2, xterm…)
 ```
 
 Everything above the canvas is pure Lisp and headless-testable. The
 only terminal-dependent code is the graphics backend selection and the
-Tapestry view — both thin.
+Tapestry view/graphics overlay — all thin.
 
 ## Module map
 
@@ -40,7 +45,7 @@ Tapestry view — both thin.
 | `lisp/logo/editor.lisp`       | Headless 21-line procedure-editor buffer and cursor/line operations; no Tapestry or terminal dependency.    |
 | `lisp/logo/command-line.lisp` | Headless command-line buffer (text + cursor) and the manual §3 editing operations; no Tapestry dependency.  |
 | `lisp/logo/graphics.lisp`     | Capability helpers over Ditty's `terminal` alist, canvas + sixel encoders.                                  |
-| `lisp/logo/tui.lisp`          | Tapestry Elm app: model/update/view for the RC759 three-field screen, key mapping, editor view.             |
+| `lisp/logo/tui.lisp`          | Tapestry Elm app: model/update/view, graphics overlay, key mapping, editor view.                            |
 | `logo-main.lisp`              | CLI dispatch on `*command-line-args*` (TUI / file / `-e`, `--dialect`).                                     |
 
 ## Key design decisions
@@ -162,11 +167,15 @@ store: sixel (DCS), iTerm2 inline (OSC 1337), kitty graphics (APC `G`),
 and Lottie (APC). Logo's backends:
 
 - **canvas** — Braille text. Always available, every terminal.
-- **sixel** — implemented. Single-colour palette, Pan/Pad raster
-  attributes (`"1;1;WxH`) so coffer clamps to the declared size
-  instead of rounding up to 6-row bands (portty's documented gotcha).
-  Detected by Ditty's capability probe (DA1 `4`), with `PORTTY=1`
-  (set by portty's PTY layer) as the environment fallback.
+- **sixel** — implemented and used by the TUI. Single-colour palette,
+  Pan/Pad raster attributes (`"1;1;WxH`) so coffer clamps to the
+  declared size instead of rounding up to 6-row bands (portty's
+  documented gotcha). Bands are separated by `-` (graphics newline);
+  `$` is a carriage return within one band and would stack the picture.
+  The TUI sizes the bitmap from the reported cell size and the drawing
+  area, and memoizes the encoder on the immutable canvas. Detected by
+  Ditty's capability probe (DA1 `4`), with `PORTTY=1` (set by portty's
+  PTY layer) as the environment fallback.
 - **kitty / iterm2** — planned. Ditty 0.8's `base64-encode` covers
   the payload (it takes a byte vector, since Ditty strings cannot hold
   NUL bytes). Kitty accepts raw RGB(A) pixels, so only base64 is
@@ -184,11 +193,21 @@ from it; headless code calls the pure
 environment-only fallback. A terminal that never answers DA1 keeps the
 fallback and simply stays on Braille. See docs/UPSTREAM.md #5.
 
-Tapestry addresses view rows absolutely and repaints only the rows that
-changed. A future sixel canvas in the TUI therefore writes its DCS
-sequence outside the view and calls `tapestry:app-invalidate`, which
-makes the next render clear the screen and repaint the text rows; the
-headless sixel path is unaffected.
+Tapestry keeps the text view one string per row and paints graphics
+through a separate `:graphics` layer. That function returns placements
+`(row col bytes)`; Tapestry writes them after the text rows in the same
+synchronized output, remembers the last list, re-emits it after a full
+repaint (start, resize, `app-invalidate`), and forces a full repaint
+when the list changes or disappears. Sixel is foreground-anchored and
+`ED2` clears it, so this is what removes a stale picture when the canvas
+is cleared, the editor opens, or the backend changes. An unchanged
+graphics list is not re-emitted, so typing still row-diffs.
+
+The DCS must not be stuffed into a view row: Tapestry measures and
+repaints rows as text, and `app-invalidate` after an ad-hoc image write
+would clear the image with the rest of the screen. The view keeps the
+drawing area blank in sixel mode; only the graphics layer carries the
+picture.
 
 The boundary is deliberate: Tapestry owns terminal mechanics and
 rendering (`key-text`/`printable-key?` for insertable input, one string

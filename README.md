@@ -45,9 +45,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the milestones on both tracks.
 Prerequisites: [Ditty](https://github.com/chestso/ditty) 0.9.0+ — the
 release whose `terminal` library detects graphics capabilities — on your
 `PATH`. The interactive TUI also needs
-[Tapestry](https://github.com/chestso/tapestry) and Ditty 0.9.0.14+
-(Tapestry's row-diff renderer uses `terminal-write`, `:on-idle` and
-`:no-wrap`); headless runs work with 0.9.0.
+[Tapestry](https://github.com/chestso/tapestry) with `:graphics`
+overlay support, and Ditty 0.9.0.14+ (Tapestry's row-diff renderer uses
+`terminal-write`, `:on-idle` and `:no-wrap`); headless runs work with
+0.9.0.
 Install both from source (`./autogen.sh`, configure, `make`, `make install`);
 Ditty's library search path (XDG data dirs, `DITTY_LISP_PATH`) then resolves
 `(require 'logo)` and `(require 'tapestry)` for `bin/logo` and `make check`.
@@ -110,7 +111,10 @@ The interactive TUI (Tapestry Elm application):
 - **TUI** (`tui.lisp`): Tapestry Elm app implementing the Piccoline's
   three-field screen — message line, drawing area, command line — with
   the drawing area sized from the terminal instead of a hard-coded
-  80x25. Mikro mode uses Danish interface text and includes the `LOGO>`
+  80x25. Sixel-capable terminals get a real bitmap drawing (Tapestry's
+  `:graphics` layer, sized from the reported cell size); everything
+  else, and all terminals that report no cell size, keeps Braille.
+  Mikro mode uses Danish interface text and includes the `LOGO>`
   command line with a block cursor and the manual's editing keys
   (including F1 recall), plus the modal `lær`/`ret` procedure editor: a
   21-line page, cursor editing, the A1–A4 legend above the command line,

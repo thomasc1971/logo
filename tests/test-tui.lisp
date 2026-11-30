@@ -198,6 +198,91 @@
 (defun tui-enter (m text)
   (tui-key (tui-type m text) "return"))
 
+(defun tui-with-caps (m caps)
+  (logo-tui-update m
+   (list (cons 'type 'capabilities) (cons 'caps caps))))
+
+;; ---------------------------------------------------------------------------
+;; Sixel: a graphics placement, not a DCS stuffed into a view row
+;; ---------------------------------------------------------------------------
+(let* ((m (tui-with-caps (logo-model-make 'logo) *fake-caps*))
+       (m (tui-enter m "FD 50"))
+       (size (cons 25 80))
+       (view (logo-tui-view m size))
+       (graphics (logo-tui-graphics m size))
+       (placement (car graphics))
+       (dcs (caddr placement)))
+  (assert-equal 25 (length view) "the sixel view still fills the screen")
+  (assert-equal 1 (length graphics)
+   "the sixel picture is one graphics placement")
+  (assert-equal 2 (car placement)
+   "the picture starts at the first drawing row")
+  (assert-equal 1 (cadr placement)
+   "the picture starts at the first column")
+  (assert-equal "\033P" (substring dcs 0 2)
+   "the placement carries a sixel DCS")
+  (assert-true (string-contains? dcs "\"1;1;800;440")
+   "the picture is sized from cell size and drawing rows")
+  (assert-true
+   (not (string-contains? (list-ref view 1) "\033P"))
+   "the sixel escape is not in the view rows")
+  (assert-equal ""
+   (list-ref view 1) "the sixel drawing rows stay blank")
+  (let* ((typed (tui-key m "a")))
+    (assert-equal graphics (logo-tui-graphics typed size)
+     "typing does not re-encode the sixel picture")
+    (assert-equal (list-ref view 1)
+     (list-ref (logo-tui-view typed size) 1)
+     "typing leaves the sixel drawing row alone"))
+  (let* ((drawn (tui-enter m "FD 50")))
+    (assert-true (not (equal? graphics (logo-tui-graphics drawn size)))
+     "drawing changes the sixel picture"))
+  (let* ((cleared (tui-enter m "CS")))
+    (assert-equal nil (logo-tui-graphics cleared size)
+     "clearing the canvas removes the graphics placement")
+    (assert-equal "" (list-ref (logo-tui-view cleared size) 1)
+     "a cleared sixel canvas still leaves blank drawing rows")))
+
+;; The English transcript sits below the picture, so it shrinks the bitmap.
+(let* ((m (tui-with-caps (logo-model-make 'logo) *fake-caps*))
+       (m (tui-enter m "FD 50 PRINT 1"))
+       (graphics (logo-tui-graphics m (cons 25 80)))
+       (dcs (caddr (car graphics))))
+  (assert-true (string-contains? dcs "\"1;1;800;420")
+   "transcript rows shorten the sixel drawing area"))
+
+;; Sixel without a reported cell size falls back to Braille rather than
+;; guessing a picture size that could cover the message or command line.
+(let* ((caps
+        (list (cons 'sixel #t) (cons 'kitty-graphics nil)
+         (cons 'iterm2-images nil) (cons 'pixel-size nil)
+         (cons 'cell-size nil) (cons 'source "env")))
+       (m (tui-with-caps (logo-model-make 'logo) caps))
+       (m (tui-enter m "FD 50"))
+       (size (cons 25 80))
+       (view (logo-tui-view m size)))
+  (assert-equal nil (logo-tui-graphics m size)
+   "sixel without cell size has no graphics placement")
+  (assert-true (not (equal? "" (list-ref view 1)))
+   "sixel without cell size falls back to Braille rows"))
+
+;; The editor replaces the picture; Tapestry clears the stale image because
+;; the graphics placement disappears.
+(let* ((m (tui-with-caps (logo-model-make 'mikro) *fake-caps*))
+       (m (tui-enter m "frem 50"))
+       (size (cons 25 80))
+       (editor (tui-key m "f5")))
+  (assert-true (not (null? (logo-tui-graphics m size)))
+   "the Mikro sixel picture has a graphics placement")
+  (assert-equal nil (logo-tui-graphics editor size)
+   "the procedure editor has no graphics placement"))
+
+;; The canvas backend never emits graphics.
+(let* ((m (logo-model-make 'logo))
+       (m (tui-enter m "FD 50")))
+  (assert-equal nil (logo-tui-graphics m (cons 25 80))
+   "the canvas backend has no graphics placement"))
+
 ;; ---------------------------------------------------------------------------
 ;; Command line cursor editing (manual §3)
 ;; ---------------------------------------------------------------------------

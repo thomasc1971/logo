@@ -165,9 +165,12 @@ source -> parser (arity-driven, 2-pass) -> AST -> interpreter
    `use-package` inside a function body does not reliably extend the
    defining package. Headless code must load without Tapestry. Tapestry
    treats the view as one string per screen row (no newlines), repaints
-   only the rows that changed, and drops rows past the screen bottom;
-   call `tapestry:app-invalidate` after writing to the terminal outside
-   the view.
+   only the rows that changed, and drops rows past the screen bottom.
+   Terminal graphics (sixel, kitty, iTerm2) go through the `:graphics`
+   overlay, which returns `(row col bytes)` placements and re-emits them
+   after a full repaint; never put a DCS in a view row or write an image
+   outside the overlay. Call `tapestry:app-invalidate` only after other
+   out-of-band terminal writes.
 5. **Paren debugging**: extract defuns with `sed -n 'A,Bp'` and load
    each with ditty; external paren counters mishandle `#\(` char
    literals and docstrings.

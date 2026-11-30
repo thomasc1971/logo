@@ -129,10 +129,12 @@ Acceptance criteria for "complete":
 
 - Kitty + iTerm2 backends: Ditty's `base64-encode` supplies the
   payload; kitty takes raw RGBA, iTerm2 needs a simple image encoder
-  (BMP or stored-block PNG).
-- Pixel-accurate canvas sizing from the capabilities alist
-  (`logo-graphics-pixel-size`, UPSTREAM.md #4); the sixel backend
-  consumes the reported size.
+  (BMP or stored-block PNG). Both can use Tapestry's `:graphics`
+  overlay, already used by sixel.
+- ~~Pixel-accurate canvas sizing from the capabilities alist
+  (`logo-graphics-pixel-size`, UPSTREAM.md #4)~~ — done: the TUI sizes
+  sixel from cell size and the drawing area; the headless backend uses
+  the terminal pixel size when reported, else 480x360.
 - Turtle glyph rendering (the little triangle) in Braille and sixel.
 - Emacs major mode beyond the stub (`emacs/logo-mode.el`): font-lock
   for both dialects, indentation for `TO...END` / `BEGYND...SLUT` and

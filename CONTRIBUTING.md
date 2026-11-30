@@ -60,6 +60,26 @@ DITTY_LISP_PATH="$PWD/lisp" ditty tests/test-parser.lisp
 - New example programs in `examples/` are picked up automatically by
   `tests/test-examples.lisp` (they must draw segments and print a
   transcript).
+- The TUI needs a Tapestry with `:graphics` overlay support. If it is a
+  sibling checkout rather than installed, point Ditty at both trees:
+  `DITTY_LISP_PATH="$PWD/lisp:/path/to/tapestry/lisp" make check`.
+- Sixel smoke test (manual; needs `coffer`):
+
+  ```sh
+  cat >/tmp/logo-sixel.coffer <<'EOF'
+  wait 2
+  send "fd 50\r"
+  wait 1
+  dump-sixel
+  send "q"
+  await-exit 10
+  EOF
+  DITTY_LISP_PATH="$PWD/lisp:/path/to/tapestry/lisp" \
+    coffer --rows 25 --cols 80 --script /tmp/logo-sixel.coffer -- bin/logo
+  ```
+
+  Expect one image, anchored at row 1 (0-based, just below the message
+  line), sized to the sixel drawing of the 80x23-cell drawing area.
 
 ## Code style
 
